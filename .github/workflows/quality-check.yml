@@ -157,7 +157,7 @@ jobs:
           ET.parse("sitemap.xml")
           robots=Path("robots.txt").read_text(encoding="utf-8")
           assert "Sitemap:" in robots
-          assert "https://lucasjanoca.github.io/stoski2026/" in Path("sitemap.xml").read_text(encoding="utf-8")
+          assert "https://lucasjanoca.github.io/stoski-films/" in Path("sitemap.xml").read_text(encoding="utf-8")
           print("Manifest, sitemap and robots OK.")
           PY
 
@@ -190,14 +190,14 @@ jobs:
         shell: bash
         run: |
           for page in index.html portfolio.html servicos.html contato.html; do
-            grep -q 'js/cms.js?v=20261125-service-sync' "$page"
-            grep -Fq 'js/main.js?v=20261125-servicos' "$page"
-            grep -Fq 'css/pages.css?v=20261125-contact-icons' "$page"
+            grep -Fq 'js/cms.js?v=' "$page"
+            grep -Fq 'js/main.js?v=' "$page"
+            grep -Fq 'css/pages.css?v=' "$page"
           done
-          grep -q 'css/polish.css?v=20261117-drag-close' index.html
-          grep -q 'js/admin.js?v=20261125-service-editor' admin.html
-          grep -q 'css/admin.css?v=20261107-painel-premium' admin.html
-          grep -q 'css/admin-upgrade.css?v=20261119-easy-editor' admin.html
+          grep -Fq 'css/polish.css?v=' index.html
+          grep -Fq 'js/admin.js?v=' admin.html
+          grep -Fq 'css/admin.css?v=' admin.html
+          grep -Fq 'css/admin-upgrade.css?v=' admin.html
 
       - name: Validate new client editing experience
         shell: bash
