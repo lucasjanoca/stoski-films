@@ -157,7 +157,7 @@ jobs:
           ET.parse("sitemap.xml")
           robots=Path("robots.txt").read_text(encoding="utf-8")
           assert "Sitemap:" in robots
-          assert "https://lucasjanoca.github.io/stoski-films/" in Path("sitemap.xml").read_text(encoding="utf-8")
+          assert "https://stoski-films.infotech-io.com.br/" in Path("sitemap.xml").read_text(encoding="utf-8")
           print("Manifest, sitemap and robots OK.")
           PY
 
