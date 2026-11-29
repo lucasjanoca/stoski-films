@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://lucasjanoca.github.io/stoski-films/sitemap.xml
+Sitemap: https://stoski-films.infotech-io.com.br/sitemap.xml
