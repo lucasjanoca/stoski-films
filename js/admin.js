@@ -253,8 +253,6 @@
 
   function bindStaticEvents() {
     q('#login-form')?.addEventListener('submit', loginWithPassword);
-    q('#magic-link-btn')?.addEventListener('click', sendMagicLink);
-    q('#signup-btn')?.addEventListener('click', signUp);
     q('#reset-btn')?.addEventListener('click', resetPassword);
     q('#budget-package-select')?.addEventListener('change', renderPackageEditor);
     q('#logout-btn')?.addEventListener('click', logout);
@@ -319,45 +317,6 @@
       return;
     }
     if (data?.user) await enterWithUser(data.user);
-  }
-
-  async function sendMagicLink() {
-    const email = q('#login-email').value.trim();
-    if (!email) {
-      setAuthStatus('Digite seu e-mail primeiro.', 'error');
-      q('#login-email').focus();
-      return;
-    }
-    setAuthStatus('Enviando link…');
-    const { error } = await client.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: AUTH_REDIRECT_URL }
-    });
-    setAuthStatus(error ? authErrorMessage(error) : 'Link enviado. Confira seu e-mail.', error ? 'error' : 'success');
-  }
-
-  async function signUp() {
-    const email = q('#login-email').value.trim();
-    const password = q('#login-password').value;
-    if (!email || !password || password.length < 10) {
-      setAuthStatus('Para criar conta, informe e-mail e uma senha com pelo menos 10 caracteres.', 'error');
-      return;
-    }
-    setAuthStatus('Criando conta…');
-    const { data, error } = await client.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: AUTH_REDIRECT_URL }
-    });
-    if (error) {
-      setAuthStatus(authErrorMessage(error), 'error');
-      return;
-    }
-    if (data?.session?.user) {
-      await enterWithUser(data.session.user);
-    } else {
-      setAuthStatus('Conta criada. Confirme o e-mail para entrar.', 'success');
-    }
   }
 
   async function resetPassword() {
