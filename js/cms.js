@@ -200,9 +200,8 @@
     list.innerHTML = categories.map(category => {
       const href = 'contato.html?evento=' + encodeURIComponent(category) + '#orcamento';
       const categoryItems = items.filter(item => String(item.category || 'Outros serviços').trim() === category);
-      const heading = '<a class="service-category-heading" href="' + escapeHtml(href) +
-        '" data-category="' + escapeHtml(category) + '"><h2>' + escapeHtml(category) +
-        '</h2><span>Ver orçamento</span></a>';
+      const heading = '<div class="service-category-heading"><h2>' + escapeHtml(category) +
+        '</h2></div>';
       const rows = categoryItems.map(item => {
         const title = String(item.title).trim();
         return '<a class="service-row service-row-link reveal visible" href="' + escapeHtml(href) +
