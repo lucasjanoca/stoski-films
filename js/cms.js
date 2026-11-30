@@ -182,19 +182,38 @@
     }).join('');
   }
 
-  function applyServices(services = {}) {
+  function applyServices(services = {}, packages = []) {
     text('.services-intro .section-kicker', services.kicker);
     text('#services-title', services.title);
     text('.services-note', services.note);
     const list = q('.services-list');
-    if (!list || !Array.isArray(services.items)) return;
-    list.innerHTML = services.items.filter(validService).map((item, index) => {
-      const title = String(item.title).trim();
-      const category = String(item.category || 'Outros serviços').trim() || 'Outros serviços';
+    if (!list) return;
+    const items = Array.isArray(services.items) ? services.items.filter(validService) : [];
+    const categories = [];
+    const addCategory = value => {
+      const name = String(value || '').trim();
+      if (name && !categories.some(item => item.toLowerCase() === name.toLowerCase())) categories.push(name);
+    };
+    (Array.isArray(services.categories) ? services.categories : []).forEach(addCategory);
+    (Array.isArray(packages) ? packages : []).forEach(item => addCategory(item?.name));
+    items.forEach(item => addCategory(item.category || 'Outros serviços'));
+    list.innerHTML = categories.map(category => {
       const href = 'contato.html?evento=' + encodeURIComponent(category) + '#orcamento';
-      return '<a class="service-row service-row-link reveal visible" href="' + escapeHtml(href) +
-        '" data-category="' + escapeHtml(category) + '"><span>' + String(index + 1).padStart(2, '0') +
-        '</span><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(item.description) + '</p></a>';
+      const categoryItems = items.filter(item => String(item.category || 'Outros serviços').trim() === category);
+      const heading = '<a class="service-category-heading" href="' + escapeHtml(href) +
+        '" data-category="' + escapeHtml(category) + '"><h2>' + escapeHtml(category) +
+        '</h2><span>Ver orçamento</span></a>';
+      const rows = categoryItems.map(item => {
+        const title = String(item.title).trim();
+        return '<a class="service-row service-row-link reveal visible" href="' + escapeHtml(href) +
+          '" data-category="' + escapeHtml(category) + '"><span>' + String(items.indexOf(item) + 1).padStart(2, '0') +
+          '</span><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(item.description) + '</p></a>';
+      }).join('');
+      const empty = '<a class="service-category-empty" href="' + escapeHtml(href) +
+        '" data-category="' + escapeHtml(category) + '"><strong>Orçamento para ' + escapeHtml(category) +
+        '</strong><span>Esta categoria está disponível. Você pode descrever o que procura no orçamento.</span></a>';
+      return '<section class="service-category-group" aria-label="' + escapeHtml(category) + '">' +
+        heading + (categoryItems.length ? rows : empty) + '</section>';
     }).join('');
   }
 
@@ -385,7 +404,7 @@
     applyManifesto(config.manifesto);
     applyShowreel(config.showreel);
     applyPortfolio(config.portfolio, config.social);
-    applyServices(config.services);
+    applyServices(config.services, config.budget?.packages);
     applyAbout(config.about, config.social);
     applyDifferentials(config.differentials);
     applyProcess(config.process);

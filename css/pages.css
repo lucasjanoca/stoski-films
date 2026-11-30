@@ -218,3 +218,15 @@ body[data-page="contact"] .budget:has(.quote-builder){grid-template-columns:minm
 @media(max-width:480px){.quote-step{padding:14px;gap:13px}.quote-service-content{flex-direction:column;align-items:stretch;gap:9px}.quote-toggle label{flex:1}.quote-toggle span{padding:11px 8px}.quote-service-choice{padding:9px 10px 10px}.quote-step-head>span{width:30px;height:30px;flex-basis:30px}.quote-builder .form-row{gap:10px;}}
 
 .quote-overlap-note{font-size:12px;line-height:1.55;color:#685840;background:#f0e8d7;border:1px solid #d8c7a9;border-radius:8px;padding:10px 12px;margin:0;}
+
+
+/* Categorias da vitrine, inclusive quando ainda não têm serviços cadastrados. */
+.service-category-group{padding:22px 0}
+.service-category-group+.service-category-group{border-top:1px solid var(--line)}
+.service-category-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:4px 0 16px}
+.service-category-heading h2{margin:0;font-family:Manrope,sans-serif;font-size:clamp(19px,2.4vw,27px);font-weight:550;letter-spacing:-.025em}
+.service-category-heading span{color:var(--accent);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.service-category-empty{display:grid;gap:7px;padding:18px;border:1px dashed rgba(199,166,107,.32);border-radius:12px;background:rgba(255,255,255,.018)}
+.service-category-empty strong{font-family:Manrope,sans-serif;font-size:16px;font-weight:550}
+.service-category-empty span{color:var(--muted);font-size:13px;line-height:1.55}
+.quote-empty-package{margin:0;padding:16px;border:1px dashed #c8c0b3;border-radius:10px;color:#675f55;background:#faf8f4;font-size:13px;line-height:1.6}

@@ -532,7 +532,9 @@ function buildWhatsAppMessage(data) {
   if (data.get('eventType')) {
     const eventLabel = ({'Casamentos':'Casamento','15 anos':'15 anos','Outros serviços':'Outros eventos e projetos'})[data.get('eventType')] || data.get('eventType');
     lines.push(`*Tipo de evento:* ${eventLabel}`, '', '*Serviços desejados:*');
-    for (const service of data.getAll('selectedService')) lines.push('• ' + service);
+    const selectedServices = data.getAll('selectedService');
+    if (selectedServices.length) selectedServices.forEach(service => lines.push('• ' + service));
+    else lines.push('• Gostaria de conversar sobre um orçamento personalizado para esta categoria.');
   } else {
     lines.push(`*Serviço:* ${data.get('service')}`);
   }
@@ -687,6 +689,9 @@ function initQuotePackage() {
       return li;
     }));
     empty.hidden = length > 0;
+    if (empty && !length) empty.textContent = eventSelect.value && !visibleItems().length
+      ? 'Esta categoria está aberta para orçamento personalizado. Descreva o que procura nos detalhes.'
+      : 'Os serviços selecionados aparecerão aqui.';
     if (length > 0) clearError();
   }
   function renderServices() {
@@ -695,7 +700,17 @@ function initQuotePackage() {
     clearError();
     if (!eventSelect.value) { refreshSummary(); return; }
     const chosen = getSelection();
-    visibleItems().forEach((item, index) => {
+    const availableItems = visibleItems();
+    if (!availableItems.length) {
+      const message = document.createElement('p');
+      message.className = 'quote-empty-package';
+      message.setAttribute('role', 'status');
+      message.textContent = 'Esta categoria já está disponível para orçamento. Ainda não há opções listadas; conte no campo de detalhes o que você procura.';
+      list.append(message);
+      refreshSummary();
+      return;
+    }
+    availableItems.forEach((item, index) => {
       const row = document.createElement('fieldset');
       row.className = 'quote-service-choice';
       row.dataset.title = item.title;
@@ -770,7 +785,8 @@ function initQuotePackage() {
         catalog.push({ title, description, category });
       }
     }
-    const categories = [...new Set(catalog.map(item => item.category))];
+    const packageCategories = packages.map(pack => String(pack?.name || '').trim()).filter(Boolean);
+    const categories = [...new Set([...packageCategories, ...catalog.map(item => item.category)])];
     eventSelect.replaceChildren(new Option('Selecione seu evento',''), ...categories.map(category => new Option(prettyCategory(category),category)));
     if (categories.includes(previousCategory)) eventSelect.value = previousCategory;
     // A atualização do CMS nunca desfaz uma escolha válida feita enquanto carregava.
@@ -807,7 +823,7 @@ function initQuotePackage() {
     selected,
     validate() {
       if (!eventSelect.value) return false;
-      if (selected().length) return true;
+      if (!visibleItems().length || selected().length) return true;
       error.textContent = 'Selecione pelo menos um serviço para solicitar o orçamento.';
       error.hidden = false;
       return false;
