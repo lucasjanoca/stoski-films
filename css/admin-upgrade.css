@@ -54,3 +54,14 @@
 @media(max-width:820px){.topbar{padding-inline:16px}.topbar-actions .discard-control{display:none}.topbar-actions .context-preview{font-size:11px;min-height:40px}.draft-restore{flex-direction:column;align-items:flex-start}.draft-actions{width:100%}.project-tools{flex-direction:column;align-items:stretch}.project-tools p{margin:0}.project-search-label{max-width:none;width:100%}}
 @media(max-width:600px){.admin-pages-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.admin-pages-grid>a{min-height:107px;padding:14px}.admin-pages-grid strong{font-size:14px}.admin-pages-grid small{font-size:10px}.draft-actions .btn{flex:1}.project-editor-summary{grid-template-columns:65px minmax(0,1fr) 18px;gap:11px;padding:12px;min-height:95px}.project-editor-thumbnail{width:65px;height:65px}.project-editor-copy strong{font-size:14px}.project-editor-copy small{font-size:10px}.project-editor-body{padding:16px 14px 21px}.portfolio-editor .upload-field{grid-template-columns:1fr}.topbar-actions .save-indicator{display:none}}
 @media(prefers-reduced-motion:reduce){.admin-pages-grid>a,.project-editor-arrow{transition:none}}
+
+
+/* Service form spacing and category creation control */
+.service-create-form{display:grid;gap:22px;margin:22px 0 28px}
+.service-create-form .form-grid{margin:0}
+.service-create-form .btn{justify-self:start}
+.service-create-form .service-create-note{margin:-8px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
+.service-category-control{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;min-width:0}
+.service-category-control>label{min-width:0}
+.service-category-control .btn{white-space:nowrap;min-height:44px;padding-inline:12px}
+@media(max-width:560px){.service-category-control{grid-template-columns:minmax(0,1fr) auto;gap:8px}.service-category-control .btn{font-size:12px;padding-inline:10px}}

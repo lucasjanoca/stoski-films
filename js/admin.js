@@ -74,6 +74,50 @@
     return true;
   }
 
+  function getServiceCategories(data = config) {
+    return Array.isArray(data?.services?.categories) ? data.services.categories : [];
+  }
+
+  function categoryLabel(category) {
+    return ({'Casamentos':'Casamento','15 anos':'15 anos','Outros serviços':'Outro serviço'})[category] || category;
+  }
+
+  function uniquePackageId(name, packages) {
+    const base = String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pacote';
+    const used = new Set(packages.map(item => String(item?.id || '')));
+    let id = base, suffix = 2;
+    while (used.has(id)) id = base + '-' + suffix++;
+    return id;
+  }
+
+  function ensureServiceCategories(data) {
+    if (!data.services || typeof data.services !== 'object') data.services = {};
+    if (!data.budget || typeof data.budget !== 'object') data.budget = {};
+    if (!Array.isArray(data.budget.packages)) data.budget.packages = [];
+    const original = Array.isArray(data.services.categories) ? data.services.categories : null;
+    const categories = [];
+    const add = value => {
+      const name = String(value || '').trim();
+      if (name && !categories.some(item => item.toLowerCase() === name.toLowerCase())) categories.push(name);
+    };
+    (original || []).forEach(add);
+    (Array.isArray(data.budget.packages) ? data.budget.packages : []).forEach(item => add(item?.name));
+    (Array.isArray(data.services.items) ? data.services.items : []).forEach(item => add(item?.category));
+    const normalizedOriginal = original && original.length === categories.length &&
+      original.every((item, index) => String(item || '').trim() === categories[index]);
+    let changed = !normalizedOriginal;
+    if (!normalizedOriginal) data.services.categories = categories;
+    for (const name of categories) {
+      const exists = data.budget.packages.some(item => String(item?.name || '').trim().toLowerCase() === name.toLowerCase());
+      if (!exists) {
+        data.budget.packages.push({ id: uniquePackageId(name, data.budget.packages), name, options: [] });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   function getPath(object, path) {
     return String(path).split('.').reduce((acc, key) => acc == null ? undefined : acc[key], object);
   }
@@ -255,6 +299,14 @@
     q('#login-form')?.addEventListener('submit', loginWithPassword);
     q('#reset-btn')?.addEventListener('click', resetPassword);
     q('#service-create-form')?.addEventListener('submit', addServiceToCatalog);
+    q('#create-service-category')?.addEventListener('click', () => {
+      const dialog = q('#service-category-dialog');
+      if (dialog && !dialog.open) dialog.showModal();
+      q('#service-category-name')?.focus();
+    });
+    q('#service-category-form')?.addEventListener('submit', createServiceCategory);
+    q('#service-category-close')?.addEventListener('click', () => q('#service-category-dialog')?.close());
+    q('#service-category-cancel')?.addEventListener('click', () => q('#service-category-dialog')?.close());
     q('#budget-package-select')?.addEventListener('change', renderPackageEditor);
     q('#logout-btn')?.addEventListener('click', logout);
     q('#unauthorized-logout')?.addEventListener('click', logout);
@@ -427,14 +479,15 @@
 
     config = deepClone(data.data);
     const migratedPackages = ensurePackageConfiguration(config);
+    const migratedCategories = ensureServiceCategories(config);
     savedConfig = deepClone(data.data);
     revision = data.revision || 1;
     renderAll();
     setDirty(false);
     displayDraftRecovery();
-    if (migratedPackages) {
+    if (migratedPackages || migratedCategories) {
       markDirty();
-      showStatus('Pacotes separados do catálogo de serviços. Revise as opções e clique em “Salvar e publicar”.', 'info', 0);
+      showStatus('Categorias e pacotes sincronizados. Clique em “Salvar e publicar” para gravar a nova estrutura.', 'info', 0);
     } else {
       showStatus('Painel carregado.', 'success');
     }
@@ -453,6 +506,7 @@
 
     qa('[data-string-list]').forEach(renderStringList);
     qa('[data-object-list]').forEach(renderObjectList);
+    populateNewServiceCategorySelect();
     renderPackageEditor();
     updateStats();
     refreshMediaPreviews();
@@ -632,15 +686,21 @@
   }
 
   function serviceCategoryField(path, index, value) {
-    const categories = [
-      ['Casamentos', 'Casamento'],
-      ['15 anos', '15 anos'],
-      ['Outros serviços', 'Outro serviço']
-    ];
-    const selected = categories.some(([category]) => category === value) ? value : 'Outros serviços';
+    const categories = getServiceCategories();
+    const selected = categories.includes(value) ? value : '';
     return '<label><span>Categoria</span><select data-object-path="' + esc(path) + '" data-index="' + index + '" data-key="category">' +
-      categories.map(([category, label]) => '<option value="' + esc(category) + '"' + (selected === category ? ' selected' : '') + '>' + esc(label) + '</option>').join('') +
+      categories.map(category => '<option value="' + esc(category) + '"' + (selected === category ? ' selected' : '') + '>' + esc(categoryLabel(category)) + '</option>').join('') +
       '</select></label>';
+  }
+
+  function populateNewServiceCategorySelect(selectedValue) {
+    const select = q('#new-service-category');
+    if (!select) return;
+    const current = selectedValue ?? select.value;
+    select.replaceChildren(new Option('Selecione a categoria', ''), ...getServiceCategories().map(category =>
+      new Option(categoryLabel(category), category)
+    ));
+    select.value = getServiceCategories().includes(current) ? current : '';
   }
 
   function objectTextarea(path, index, key, label, value, rows) {
@@ -783,6 +843,45 @@
       await changeAdminRole(adminRole.dataset.adminRole, adminRole.value);
       return;
     }
+  }
+
+  function createServiceCategory(event) {
+    event.preventDefault();
+    if (!config) return;
+    const input = q('#service-category-name');
+    const requestedName = input?.value.trim() || '';
+    if (!requestedName) {
+      input?.focus();
+      return;
+    }
+    const categories = getServiceCategories();
+    const existing = categories.find(item => item.toLowerCase() === requestedName.toLowerCase());
+    const dialog = q('#service-category-dialog');
+    if (existing) {
+      populateNewServiceCategorySelect(existing);
+      q('#new-service-category').value = existing;
+      dialog?.close();
+      q('#service-category-form')?.reset();
+      showStatus('Essa categoria já existe; ela foi selecionada no cadastro.', 'info');
+      return;
+    }
+
+    categories.push(requestedName);
+    setPath(config, 'services.categories', categories);
+    if (!Array.isArray(config.budget?.packages)) setPath(config, 'budget.packages', []);
+    const packages = config.budget.packages;
+    const packageExists = packages.some(item => String(item?.name || '').trim().toLowerCase() === requestedName.toLowerCase());
+    if (!packageExists) {
+      packages.push({ id: uniquePackageId(requestedName, packages), name: requestedName, options: [] });
+    }
+
+    renderObjectList(q('[data-object-list="services.items"]'));
+    populateNewServiceCategorySelect(requestedName);
+    renderPackageEditor();
+    markDirty();
+    q('#service-category-form')?.reset();
+    dialog?.close();
+    showStatus('Categoria criada e pacote vazio adicionado em Contato e orçamento. Adicione as opções do pacote lá e salve para publicar.', 'success', 8000);
   }
 
   function addServiceToCatalog(event) {

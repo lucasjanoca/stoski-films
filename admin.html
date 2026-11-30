@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="css/admin.css?v=20261107-painel-premium">
-  <link rel="stylesheet" href="css/admin-upgrade.css?v=20261119-easy-editor">
+  <link rel="stylesheet" href="css/admin-upgrade.css?v=20261130-service-categories">
 </head>
 <body>
   <div class="admin-shell">
@@ -181,21 +181,21 @@
 
           <section class="panel" data-panel-id="services">
             <div class="panel-head">
-              <div><p class="eyebrow">Oferta</p><h1>Serviços</h1><p>Cadastre os serviços exibidos na vitrine. A categoria define qual evento será pré-selecionado quando o cliente abrir o orçamento. Este cadastro não cria opções nos pacotes.</p></div>
+              <div><p class="eyebrow">Oferta</p><h1>Serviços</h1><p>Cadastre os serviços da vitrine. Crie uma categoria uma única vez e use-a em vários serviços; ela também cria um pacote vazio em Contato e orçamento, onde você adiciona as opções.</p></div>
             </div>
             <form class="service-create-form" id="service-create-form">
               <div class="form-grid two">
                 <label><span>Nome do serviço</span><input id="new-service-title" type="text" maxlength="100" required placeholder="Ex.: Filme de casamento"></label>
-                <label><span>Categoria</span><select id="new-service-category" required>
-                  <option value="" selected disabled>Selecione a categoria</option>
-                  <option value="Casamentos">Casamento</option>
-                  <option value="15 anos">15 anos</option>
-                  <option value="Outros serviços">Outro serviço</option>
-                </select></label>
+                <div class="service-category-control">
+                  <label><span>Categoria</span><select id="new-service-category" required>
+                    <option value="" selected disabled>Selecione a categoria</option>
+                  </select></label>
+                  <button class="btn subtle small" id="create-service-category" type="button">Criar categoria</button>
+                </div>
                 <label class="full"><span>Descrição</span><textarea id="new-service-description" rows="3" maxlength="500" required placeholder="Explique o que este serviço inclui."></textarea></label>
               </div>
               <button class="btn primary" type="submit">Adicionar serviço</button>
-              <p class="service-create-note">Depois, use <strong>Salvar e publicar</strong> para exibir as alterações no site.</p>
+              <p class="service-create-note">O serviço entra na vitrine. Para publicar, clique em <strong>Salvar e publicar</strong>.</p>
             </form>
             <div class="repeater cards" data-object-list="services.items" data-template="service"></div>
           </section>
@@ -391,6 +391,21 @@
     </section>
   </div>
 
+  <dialog id="service-category-dialog" class="modal">
+    <form class="modal-card" id="service-category-form">
+      <div class="modal-head">
+        <div><p class="eyebrow">Serviços</p><h2>Criar categoria</h2></div>
+        <button class="icon-btn" type="button" id="service-category-close" aria-label="Fechar">×</button>
+      </div>
+      <label><span>Nome da categoria</span><input id="service-category-name" type="text" maxlength="60" required placeholder="Ex.: Shorts film"></label>
+      <p class="auth-note">A categoria também será adicionada como pacote em Contato e orçamento, sem opções. Você poderá configurá-las lá.</p>
+      <div class="modal-actions">
+        <button class="btn" id="service-category-cancel" type="button">Cancelar</button>
+        <button class="btn primary" type="submit">Criar categoria</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="admin-dialog" class="modal">
     <form method="dialog" class="modal-card" id="admin-form">
       <div class="modal-head">
@@ -443,6 +458,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/admin.js?v=20261130-service-form" defer></script>
+  <script src="js/admin.js?v=20261130-service-categories" defer></script>
 </body>
 </html>
