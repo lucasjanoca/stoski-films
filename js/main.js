@@ -732,27 +732,43 @@ function initQuotePackage() {
   }
   function loadCatalog(config) {
     const previousCategory = eventSelect.value;
-    const source = Array.isArray(config?.services?.items) ? config.services.items : fallback;
+    const serviceItems = Array.isArray(config?.services?.items) ? config.services.items : fallback;
+    const descriptions = new Map(serviceItems.map(item => [
+      String(item?.category || 'Outros serviços') + '\\u0000' + String(item?.title || '').trim(),
+      String(item?.description || '').trim()
+    ]));
+    let packages = Array.isArray(config?.budget?.packages) ? config.budget.packages : null;
+    if (!packages) {
+      const groups = new Map();
+      for (const item of serviceItems) {
+        const name = String(item?.category || 'Outros serviços').trim() || 'Outros serviços';
+        const title = String(item?.title || '').trim();
+        if (!title) continue;
+        if (!groups.has(name)) groups.set(name, []);
+        if (!groups.get(name).includes(title)) groups.get(name).push(title);
+      }
+      const otherName = [...groups.keys()].find(name => /outros/i.test(name)) || 'Outros serviços';
+      if (!groups.has(otherName)) groups.set(otherName, []);
+      const extras = Array.isArray(config?.budget?.serviceOptions) ? config.budget.serviceOptions : ['Outro projeto em vídeo'];
+      const legacy = new Set(['Filme de casamento','Filmes de casamento','Filmagem de evento','Eventos & celebrações','Reels / vídeo comercial','Reels & vídeos comerciais','Edição & pós-produção','Produção audiovisual']);
+      for (const raw of extras) {
+        const title = String(raw || '').trim();
+        if (title && !legacy.has(title) && !groups.get(otherName).includes(title)) groups.get(otherName).push(title);
+      }
+      packages = [...groups.entries()].map(([name, options]) => ({ name, options }));
+    }
     const seen = new Set();
     catalog = [];
-    for (const item of source) {
-      const title = String(item?.title || '').trim();
-      const description = String(item?.description || '').trim();
-      const category = String(item?.category || 'Outros serviços').trim() || 'Outros serviços';
-      if (!title || !description || title === 'Novo serviço' || description === 'Descreva este serviço.') continue;
-      const key = category + '\\u0000' + title;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      catalog.push({ title, description, category });
-    }
-    // Opções extras do painel de contato só entram em Outros serviços e não duplicam o catálogo.
-    // Os nomes legados que já foram migrados não ressurgem se o ADM remover o serviço original.
-    const legacy = new Set(['Filme de casamento','Filmes de casamento','Filmagem de evento','Eventos & celebrações','Reels / vídeo comercial','Reels & vídeos comerciais','Edição & pós-produção','Produção audiovisual']);
-    const extras = Array.isArray(config?.budget?.serviceOptions) ? config.budget.serviceOptions : ['Outro projeto em vídeo'];
-    for (const raw of extras) {
-      const title = String(raw || '').trim();
-      if (!title || legacy.has(title) || catalog.some(item => item.title === title || item.title === normalizeTitle(title))) continue;
-      catalog.push({title,description:'Conte os detalhes do projeto no formulário.',category:'Outros serviços'});
+    for (const pack of packages) {
+      const category = String(pack?.name || '').trim();
+      if (!category || !Array.isArray(pack.options)) continue;
+      for (const raw of pack.options) {
+        const title = String(typeof raw === 'string' ? raw : raw?.title || '').trim();
+        const description = String(raw?.description || descriptions.get(category + '\\u0000' + title) || 'Conte os detalhes desta opção no formulário.').trim();
+        if (!title || seen.has(category + '\\u0000' + title)) continue;
+        seen.add(category + '\\u0000' + title);
+        catalog.push({ title, description, category });
+      }
     }
     const categories = [...new Set(catalog.map(item => item.category))];
     eventSelect.replaceChildren(new Option('Selecione seu evento',''), ...categories.map(category => new Option(prettyCategory(category),category)));
@@ -804,66 +820,3 @@ function initQuotePackage() {
 }
 const quotePackage = initQuotePackage();
 
-/* Service cards link to the quote form, including CMS-rendered cards. */
-const serviceAliases = new Map([
-  ['Filmes de casamento', 'Filme de casamento'],
-  ['Eventos & celebrações', 'Filmagem de evento'],
-  ['Reels & vídeos comerciais', 'Reels / vídeo comercial'],
-  ['Edição & pós-produção', 'Edição & pós-produção'],
-  ['Produção audiovisual', 'Produção audiovisual']
-]);
-function serviceQuoteUrl(title, category) {
-  return 'contato.html?servico=' + encodeURIComponent(title) + (category ? '&evento=' + encodeURIComponent(category) : '') + '#orcamento';
-}
-function enableServiceLinks() {
-  qsa('.services-list .service-row').forEach(row => {
-    const title = row.querySelector('h3')?.textContent.trim();
-    if (!title) return;
-    const link = row.tagName === 'A' ? row : document.createElement('a');
-    if (link !== row) {
-      link.className = row.className;
-      link.append(...row.childNodes);
-      row.replaceWith(link);
-    }
-    link.href = serviceQuoteUrl(title, row.dataset.category || row.closest('.service-category')?.dataset.category);
-    link.classList.add('service-link');
-    link.setAttribute('aria-label', 'Adicionar ao pacote: ' + title);
-  });
-}
-const quoteService = qs('#service');
-const requestedService = new URLSearchParams(window.location.search).get('servico')?.trim() || '';
-let serviceChanged = false;
-let chosenService = '';
-quoteService?.addEventListener('change', () => {
-  serviceChanged = true;
-  chosenService = quoteService.value;
-});
-function selectQuotedService(config) {
-  if (!quoteService) return;
-  const requested = serviceChanged ? chosenService : requestedService;
-  if (!requested) {
-    if (serviceChanged) quoteService.value = '';
-    return;
-  }
-  const alias = serviceAliases.get(requested);
-  const values = [...quoteService.options].map(option => option.value);
-  const match = values.includes(requested) ? requested : values.includes(alias) ? alias : null;
-  if (match !== null) {
-    quoteService.value = match;
-    return;
-  }
-  const configured = config?.services?.items;
-  const known = serviceAliases.has(requested) || (Array.isArray(configured) &&
-    configured.some(item => String(item.title || '').trim() === requested));
-  if (known || serviceChanged) {
-    const option = new Option(requested, requested);
-    quoteService.add(option);
-    quoteService.value = requested;
-  }
-}
-enableServiceLinks();
-selectQuotedService(window.STOSKI_CONFIG);
-document.addEventListener('stoski:config', event => {
-  enableServiceLinks();
-  selectQuotedService(event.detail);
-});

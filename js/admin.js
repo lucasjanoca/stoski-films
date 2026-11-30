@@ -3,6 +3,7 @@
 (function () {
   const SUPABASE_URL = 'https://yncspxfsvlqdnodlsosb.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_jALAHHuvrV5oxj2mugWTCQ_stD_vFyN';
+  const AUTH_REDIRECT_URL = 'https://stoski-films.infotech-io.com.br/admin.html';
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: {
       persistSession: true,
@@ -39,6 +40,38 @@
 
   function deepClone(value) {
     return JSON.parse(JSON.stringify(value));
+  }
+
+  function ensurePackageConfiguration(data) {
+    if (!data.budget || typeof data.budget !== 'object') data.budget = {};
+    if (Array.isArray(data.budget.packages)) return false;
+    const groups = new Map();
+    const services = Array.isArray(data.services?.items) ? data.services.items : [];
+    services.forEach(item => {
+      const title = String(item?.title || '').trim();
+      const name = String(item?.category || 'Outros serviços').trim() || 'Outros serviços';
+      if (!title) return;
+      if (!groups.has(name)) groups.set(name, []);
+      if (!groups.get(name).includes(title)) groups.get(name).push(title);
+    });
+    const otherName = [...groups.keys()].find(name => /outros/i.test(name)) || 'Outros serviços';
+    if (!groups.has(otherName)) groups.set(otherName, []);
+    const legacy = new Set(['Filme de casamento','Filmes de casamento','Filmagem de evento','Eventos & celebrações','Reels / vídeo comercial','Reels & vídeos comerciais','Edição & pós-produção','Produção audiovisual']);
+    const extras = Array.isArray(data.budget.serviceOptions) ? data.budget.serviceOptions : [];
+    extras.forEach(raw => {
+      const title = String(raw || '').trim();
+      if (title && !legacy.has(title) && !groups.get(otherName).includes(title)) groups.get(otherName).push(title);
+    });
+    const usedIds = new Set();
+    data.budget.packages = [...groups.entries()].map(([name, options], index) => {
+      const base = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pacote-' + (index + 1);
+      let id = base, suffix = 2;
+      while (usedIds.has(id)) id = base + '-' + suffix++;
+      usedIds.add(id);
+      return { id, name, options };
+    });
+    delete data.budget.serviceOptions;
+    return true;
   }
 
   function getPath(object, path) {
@@ -88,6 +121,7 @@
     if (message.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.';
     if (message.includes('user already registered')) return 'Essa conta já existe. Use “Entrar” ou “Esqueci a senha”.';
     if (message.includes('password') && message.includes('characters')) return 'A senha não atende aos requisitos de segurança.';
+    if (message.includes('redirect') && (message.includes('allow') || message.includes('url') || message.includes('not'))) return 'O endereço de retorno da recuperação não está autorizado no Supabase. Confira a lista de Redirect URLs do projeto.';
     if (message.includes('rate limit')) return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
     if (message.includes('email address') && message.includes('invalid')) return 'Informe um e-mail válido.';
     return error?.message || 'Não foi possível concluir esta ação.';
@@ -185,16 +219,24 @@
 
   async function init() {
     bindStaticEvents();
-
-    client.auth.onAuthStateChange(async (event, session) => {
+    client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         const dialog = q('#password-dialog');
         if (dialog && !dialog.open) dialog.showModal();
         q('#new-password')?.focus();
+        setAuthStatus('Link validado. Defina sua nova senha na janela aberta.', 'success');
       }
-
-      if (session?.user && (!currentUser || currentUser.id !== session.user.id)) {
-        await enterWithUser(session.user);
+      if (session?.user && currentUser?.id !== session.user.id) {
+        const user = session.user;
+        // Auth callbacks stay synchronous; panel queries run after the Auth lock is released.
+        window.setTimeout(() => {
+          if (currentUser?.id === user.id) return;
+          enterWithUser(user).catch(error => {
+            console.error(error);
+            showOnly('unauthorized');
+            showStatus('Não foi possível carregar o painel. Tente entrar novamente.', 'error');
+          });
+        }, 0);
       }
       if (!session?.user && currentUser) {
         currentUser = null;
@@ -202,7 +244,8 @@
         showOnly('auth');
       }
     });
-
+    const authError = new URLSearchParams(location.search).get('error_description');
+    if (authError) setAuthStatus('Este link de acesso expirou ou não é válido. Solicite outro link de recuperação.', 'error');
     const { data } = await client.auth.getSession();
     if (data?.session?.user) await enterWithUser(data.session.user);
     else showOnly('auth');
@@ -213,6 +256,7 @@
     q('#magic-link-btn')?.addEventListener('click', sendMagicLink);
     q('#signup-btn')?.addEventListener('click', signUp);
     q('#reset-btn')?.addEventListener('click', resetPassword);
+    q('#budget-package-select')?.addEventListener('change', renderPackageEditor);
     q('#logout-btn')?.addEventListener('click', logout);
     q('#unauthorized-logout')?.addEventListener('click', logout);
     saveBtn?.addEventListener('click', saveConfig);
@@ -287,7 +331,7 @@
     setAuthStatus('Enviando link…');
     const { error } = await client.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: location.origin + location.pathname }
+      options: { emailRedirectTo: AUTH_REDIRECT_URL }
     });
     setAuthStatus(error ? authErrorMessage(error) : 'Link enviado. Confira seu e-mail.', error ? 'error' : 'success');
   }
@@ -303,7 +347,7 @@
     const { data, error } = await client.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: location.origin + location.pathname }
+      options: { emailRedirectTo: AUTH_REDIRECT_URL }
     });
     if (error) {
       setAuthStatus(authErrorMessage(error), 'error');
@@ -317,15 +361,24 @@
   }
 
   async function resetPassword() {
-    const email = q('#login-email').value.trim();
+    const emailField = q('#login-email');
+    const email = emailField.value.trim();
     if (!email) {
-      setAuthStatus('Digite seu e-mail primeiro.', 'error');
+      setAuthStatus('Digite o e-mail cadastrado no painel.', 'error');
+      emailField.focus();
       return;
     }
-    const { error } = await client.auth.resetPasswordForEmail(email, {
-      redirectTo: location.origin + location.pathname
-    });
-    setAuthStatus(error ? authErrorMessage(error) : 'Enviamos um link para redefinir sua senha.', error ? 'error' : 'success');
+    setAuthStatus('Enviando link de recuperação…');
+    const button = q('#reset-btn');
+    if (button) button.disabled = true;
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT_URL });
+      setAuthStatus(error ? authErrorMessage(error) : 'Solicitação enviada. Se o e-mail estiver cadastrado, confira a caixa de entrada e a pasta de spam.', error ? 'error' : 'success');
+    } catch (error) {
+      setAuthStatus(authErrorMessage(error), 'error');
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
   async function updateRecoveredPassword(event) {
@@ -413,12 +466,18 @@
     }
 
     config = deepClone(data.data);
+    const migratedPackages = ensurePackageConfiguration(config);
     savedConfig = deepClone(data.data);
     revision = data.revision || 1;
     renderAll();
     setDirty(false);
     displayDraftRecovery();
-    showStatus('Painel carregado.', 'success');
+    if (migratedPackages) {
+      markDirty();
+      showStatus('Pacotes separados do catálogo de serviços. Revise as opções e clique em “Salvar e publicar”.', 'info', 0);
+    } else {
+      showStatus('Painel carregado.', 'success');
+    }
   }
 
   function renderAll() {
@@ -434,6 +493,7 @@
 
     qa('[data-string-list]').forEach(renderStringList);
     qa('[data-object-list]').forEach(renderObjectList);
+    renderPackageEditor();
     updateStats();
     refreshMediaPreviews();
     filterProjectCards();
@@ -490,8 +550,31 @@
     q('#stat-faqs').textContent = getPath(config, 'faq.items')?.length ?? 0;
   }
 
-  function renderStringList(container) {
-    const path = container.dataset.stringList;
+  function renderPackageEditor() {
+    const select = q('#budget-package-select'), list = q('#package-options-list'), add = q('#add-package-option');
+    if (!select || !list || !add) return;
+    const packages = Array.isArray(config?.budget?.packages) ? config.budget.packages : [];
+    const previous = select.value;
+    select.replaceChildren(...packages.map((item, index) => new Option(item.name || 'Pacote ' + (index + 1), String(index))));
+    select.disabled = packages.length === 0;
+    add.disabled = packages.length === 0;
+    if (!packages.length) {
+      list.replaceChildren();
+      q('#package-options-title').textContent = 'Nenhum pacote cadastrado';
+      return;
+    }
+    const selectedIndex = packages[Number(previous)] ? Number(previous) : 0;
+    select.value = String(selectedIndex);
+    const selectedPackage = packages[selectedIndex];
+    const path = 'budget.packages.' + selectedIndex + '.options';
+    list.dataset.stringList = path;
+    add.dataset.addString = path;
+    q('#package-options-title').textContent = 'Opções para ' + (selectedPackage.name || 'este pacote');
+    renderStringList(list, path);
+  }
+
+  function renderStringList(container, pathOverride) {
+    const path = pathOverride || container.dataset.stringList;
     const list = getPath(config, path);
     const values = Array.isArray(list) ? list : [];
     container.innerHTML = values.map((value, index) =>
@@ -783,6 +866,18 @@
   async function saveConfig() {
     if (!dirty || !config || saving) return;
     if (activeUploads > 0) { showStatus('Aguarde o envio da imagem ou do vídeo antes de publicar.', 'error', 7000); return; }
+    const packages = Array.isArray(config?.budget?.packages) ? config.budget.packages : [];
+    const invalidPackage = packages.findIndex(item => !String(item?.name || '').trim() ||
+      !Array.isArray(item?.options) || !item.options.some(option => String(option || '').trim()));
+    if (invalidPackage !== -1) {
+      activatePanel('contact');
+      renderPackageEditor();
+      q('#budget-package-select').value = String(invalidPackage);
+      renderPackageEditor();
+      q('#add-package-option').focus();
+      showStatus('Cada pacote precisa ter um nome e pelo menos uma opção antes de publicar.', 'error', 8000);
+      return;
+    }
     const services = getPath(config, 'services.items') || [];
     qa('[data-object-path="services.items"]').forEach(field => {
       const item = services[Number(field.dataset.index)];
