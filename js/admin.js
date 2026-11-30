@@ -254,6 +254,7 @@
   function bindStaticEvents() {
     q('#login-form')?.addEventListener('submit', loginWithPassword);
     q('#reset-btn')?.addEventListener('click', resetPassword);
+    q('#service-create-form')?.addEventListener('submit', addServiceToCatalog);
     q('#budget-package-select')?.addEventListener('change', renderPackageEditor);
     q('#logout-btn')?.addEventListener('click', logout);
     q('#unauthorized-logout')?.addEventListener('click', logout);
@@ -566,7 +567,7 @@
         return '<article class="repeat-card">' + controls +
           '<span class="card-index">' + String(index + 1).padStart(2, '0') + '</span>' +
           objectInput(path, index, 'title', 'Nome do serviço', item.title) +
-          objectInput(path, index, 'category', 'Categoria (ex.: Casamentos, 15 anos ou Outros serviços)', item.category || 'Outros serviços') +
+          serviceCategoryField(path, index, item.category) +
           objectTextarea(path, index, 'description', 'Descrição', item.description, 3) +
         '</article>';
       }
@@ -628,6 +629,18 @@
 
   function objectInput(path, index, key, label, value) {
     return '<label><span>' + esc(label) + '</span><input type="text" value="' + esc(value || '') + '" data-object-path="' + esc(path) + '" data-index="' + index + '" data-key="' + esc(key) + '"></label>';
+  }
+
+  function serviceCategoryField(path, index, value) {
+    const categories = [
+      ['Casamentos', 'Casamento'],
+      ['15 anos', '15 anos'],
+      ['Outros serviços', 'Outro serviço']
+    ];
+    const selected = categories.some(([category]) => category === value) ? value : 'Outros serviços';
+    return '<label><span>Categoria</span><select data-object-path="' + esc(path) + '" data-index="' + index + '" data-key="category">' +
+      categories.map(([category, label]) => '<option value="' + esc(category) + '"' + (selected === category ? ' selected' : '') + '>' + esc(label) + '</option>').join('') +
+      '</select></label>';
   }
 
   function objectTextarea(path, index, key, label, value, rows) {
@@ -770,6 +783,30 @@
       await changeAdminRole(adminRole.dataset.adminRole, adminRole.value);
       return;
     }
+  }
+
+  function addServiceToCatalog(event) {
+    event.preventDefault();
+    if (!config) return;
+    const form = event.currentTarget;
+    const titleField = q('#new-service-title', form);
+    const categoryField = q('#new-service-category', form);
+    const descriptionField = q('#new-service-description', form);
+    const title = titleField?.value.trim() || '';
+    const category = categoryField?.value || '';
+    const description = descriptionField?.value.trim() || '';
+    if (!title || !category || !description) {
+      form.reportValidity();
+      return;
+    }
+    if (!Array.isArray(config.services?.items)) setPath(config, 'services.items', []);
+    config.services.items.push({ title, category, description });
+    renderObjectList(q('[data-object-list="services.items"]'));
+    updateStats();
+    markDirty();
+    form.reset();
+    titleField?.focus();
+    showStatus('Serviço adicionado à vitrine. Clique em Salvar e publicar para publicar as alterações.', 'success', 7000);
   }
 
   function addObjectItem(path) {

@@ -191,9 +191,10 @@
     list.innerHTML = services.items.filter(validService).map((item, index) => {
       const title = String(item.title).trim();
       const category = String(item.category || 'Outros serviços').trim() || 'Outros serviços';
-      return '<article class="service-row reveal visible" data-category="' + escapeHtml(category) +
-        '"><span>' + String(index + 1).padStart(2, '0') + '</span><h3>' + escapeHtml(title) +
-        '</h3><p>' + escapeHtml(item.description) + '</p></article>';
+      const href = 'contato.html?evento=' + encodeURIComponent(category) + '#orcamento';
+      return '<a class="service-row service-row-link reveal visible" href="' + escapeHtml(href) +
+        '" data-category="' + escapeHtml(category) + '"><span>' + String(index + 1).padStart(2, '0') +
+        '</span><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(item.description) + '</p></a>';
     }).join('');
   }
 

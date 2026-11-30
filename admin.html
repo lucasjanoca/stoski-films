@@ -181,14 +181,22 @@
 
           <section class="panel" data-panel-id="services">
             <div class="panel-head">
-              <div><p class="eyebrow">Oferta</p><h1>Serviços</h1><p>Adicione, remova, renomeie e reorganize os serviços exibidos no site. As categorias e os serviços aparecem automaticamente no configurador de pacotes do cliente.</p></div>
-              <button class="btn primary" data-add-item="services.items" type="button">Adicionar serviço</button>
+              <div><p class="eyebrow">Oferta</p><h1>Serviços</h1><p>Cadastre os serviços exibidos na vitrine. A categoria define qual evento será pré-selecionado quando o cliente abrir o orçamento. Este cadastro não cria opções nos pacotes.</p></div>
             </div>
-            <div class="form-grid">
-              <label><span>Chamada</span><input data-path="services.kicker" type="text"></label>
-              <label><span>Título</span><input data-path="services.title" type="text"></label>
-              <label><span>Texto auxiliar</span><textarea data-path="services.note" rows="3"></textarea></label>
-            </div>
+            <form class="service-create-form" id="service-create-form">
+              <div class="form-grid two">
+                <label><span>Nome do serviço</span><input id="new-service-title" type="text" maxlength="100" required placeholder="Ex.: Filme de casamento"></label>
+                <label><span>Categoria</span><select id="new-service-category" required>
+                  <option value="" selected disabled>Selecione a categoria</option>
+                  <option value="Casamentos">Casamento</option>
+                  <option value="15 anos">15 anos</option>
+                  <option value="Outros serviços">Outro serviço</option>
+                </select></label>
+                <label class="full"><span>Descrição</span><textarea id="new-service-description" rows="3" maxlength="500" required placeholder="Explique o que este serviço inclui."></textarea></label>
+              </div>
+              <button class="btn primary" type="submit">Adicionar serviço</button>
+              <p class="service-create-note">Depois, use <strong>Salvar e publicar</strong> para exibir as alterações no site.</p>
+            </form>
             <div class="repeater cards" data-object-list="services.items" data-template="service"></div>
           </section>
 
@@ -435,6 +443,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/admin.js?v=20261130-login-compacto" defer></script>
+  <script src="js/admin.js?v=20261130-service-form" defer></script>
 </body>
 </html>
