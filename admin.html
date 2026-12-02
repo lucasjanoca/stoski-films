@@ -37,29 +37,6 @@
           </label>
           <button class="link-btn password-toggle" id="toggle-password" type="button" aria-pressed="false">Mostrar senha</button>
           <button class="btn primary" type="submit">Entrar</button>
-          <div class="auth-actions">
-            <button class="link-btn" id="reset-btn" type="button">Esqueci a senha</button>
-            <button class="link-btn" id="show-signup" type="button">Criar conta</button>
-          </div>
-        </form>
-        <form id="signup-form" class="auth-form hidden">
-          <p class="auth-note">Crie sua conta com o e-mail autorizado para acessar o painel. Confirme o e-mail antes de entrar.</p>
-          <label>
-            <span>E-mail</span>
-            <input id="signup-email" type="email" autocomplete="email" required placeholder="seu@email.com">
-          </label>
-          <label>
-            <span>Nova senha</span>
-            <input id="signup-password" type="password" autocomplete="new-password" minlength="10" required placeholder="No mínimo 10 caracteres">
-          </label>
-          <label>
-            <span>Confirmar senha</span>
-            <input id="signup-confirm-password" type="password" autocomplete="new-password" minlength="10" required placeholder="Repita sua senha">
-          </label>
-          <button class="btn primary" id="signup-submit" type="submit">Criar conta</button>
-          <div class="auth-actions">
-            <button class="link-btn" id="show-login" type="button">Já tenho conta — Entrar</button>
-          </div>
         </form>
         <div id="auth-status" class="status" role="status" aria-live="polite"></div>
       </div>
@@ -478,6 +455,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/admin.js?v=20261201-admin-signup" defer></script>
+  <script src="js/admin.js?v=20261202-login-only" defer></script>
 </body>
 </html>
