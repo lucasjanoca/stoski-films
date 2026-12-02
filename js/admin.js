@@ -297,6 +297,9 @@
 
   function bindStaticEvents() {
     q('#login-form')?.addEventListener('submit', loginWithPassword);
+    q('#show-signup')?.addEventListener('click', () => switchAuthForm(true));
+    q('#show-login')?.addEventListener('click', () => switchAuthForm(false));
+    q('#signup-form')?.addEventListener('submit', registerWithPassword);
     q('#reset-btn')?.addEventListener('click', resetPassword);
     q('#service-create-form')?.addEventListener('submit', addServiceToCatalog);
     q('#create-service-category')?.addEventListener('click', () => {
@@ -353,6 +356,68 @@
       event.preventDefault();
       event.returnValue = '';
     });
+  }
+
+  function switchAuthForm(signup, email) {
+    const loginForm = q('#login-form');
+    const signupForm = q('#signup-form');
+    if (!loginForm || !signupForm) return;
+    const source = signup ? q('#login-email') : q('#signup-email');
+    const target = signup ? q('#signup-email') : q('#login-email');
+    target.value = email ?? source.value.trim();
+    loginForm.classList.toggle('hidden', signup);
+    signupForm.classList.toggle('hidden', !signup);
+    q('#login-password').value = '';
+    q('#signup-password').value = '';
+    q('#signup-confirm-password').value = '';
+    setAuthStatus('');
+    target.focus();
+  }
+
+  async function registerWithPassword(event) {
+    event.preventDefault();
+    const email = q('#signup-email').value.trim().toLowerCase();
+    const password = q('#signup-password').value;
+    const confirmation = q('#signup-confirm-password').value;
+    const button = q('#signup-submit');
+    const back = q('#show-login');
+    if (!email || password.length < 10) {
+      setAuthStatus('Informe um e-mail válido e uma senha com pelo menos 10 caracteres.', 'error');
+      return;
+    }
+    if (password !== confirmation) {
+      setAuthStatus('As senhas não coincidem. Confira e tente novamente.', 'error');
+      return;
+    }
+    if (button.disabled) return;
+    button.disabled = true;
+    back.disabled = true;
+    setAuthStatus('Criando sua conta…');
+    try {
+      const { data, error } = await client.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: AUTH_REDIRECT_URL }
+      });
+      if (error) {
+        setAuthStatus(authErrorMessage(error), 'error');
+        return;
+      }
+      if (data?.session) {
+        // PKCE signup normally requires email verification; do not proceed with an unexpected session.
+        await client.auth.signOut({ scope: 'local' });
+        switchAuthForm(false, email);
+        setAuthStatus('Não foi possível confirmar a segurança do cadastro. Fale com o responsável pelo painel.', 'error');
+        return;
+      }
+      switchAuthForm(false, email);
+      setAuthStatus('Confira sua caixa de entrada e o spam. Se receber um link de confirmação, abra-o no mesmo navegador e depois entre com sua nova senha. Se já tiver conta, use Esqueci a senha.', 'success');
+    } catch (error) {
+      setAuthStatus(authErrorMessage(error), 'error');
+    } finally {
+      button.disabled = false;
+      back.disabled = false;
+    }
   }
 
   async function loginWithPassword(event) {
