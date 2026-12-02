@@ -3,7 +3,6 @@
 (function () {
   const SUPABASE_URL = 'https://yncspxfsvlqdnodlsosb.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_jALAHHuvrV5oxj2mugWTCQ_stD_vFyN';
-  const AUTH_REDIRECT_URL = 'https://stoski-films.infotech-io.com.br/admin.html';
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: {
       persistSession: true,
@@ -163,7 +162,7 @@
     const message = String(error?.message || '').toLowerCase();
     if (message.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
     if (message.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.';
-    if (message.includes('user already registered')) return 'Essa conta já existe. Use “Entrar” ou “Esqueci a senha”.';
+    if (message.includes('user already registered')) return 'Essa conta já existe. Entre com seu e-mail e senha.';
     if (message.includes('password') && message.includes('characters')) return 'A senha não atende aos requisitos de segurança.';
     if (message.includes('redirect') && (message.includes('allow') || message.includes('url') || message.includes('not'))) return 'O endereço de retorno da recuperação não está autorizado no Supabase. Confira a lista de Redirect URLs do projeto.';
     if (message.includes('rate limit')) return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
@@ -289,7 +288,7 @@
       }
     });
     const authError = new URLSearchParams(location.search).get('error_description');
-    if (authError) setAuthStatus('Este link de acesso expirou ou não é válido. Solicite outro link de recuperação.', 'error');
+    if (authError) setAuthStatus('Este link de acesso expirou ou não é válido. Solicite outro link ao responsável pelo painel.', 'error');
     const { data } = await client.auth.getSession();
     if (data?.session?.user) await enterWithUser(data.session.user);
     else showOnly('auth');
@@ -297,10 +296,6 @@
 
   function bindStaticEvents() {
     q('#login-form')?.addEventListener('submit', loginWithPassword);
-    q('#show-signup')?.addEventListener('click', () => switchAuthForm(true));
-    q('#show-login')?.addEventListener('click', () => switchAuthForm(false));
-    q('#signup-form')?.addEventListener('submit', registerWithPassword);
-    q('#reset-btn')?.addEventListener('click', resetPassword);
     q('#service-create-form')?.addEventListener('submit', addServiceToCatalog);
     q('#create-service-category')?.addEventListener('click', () => {
       const dialog = q('#service-category-dialog');
@@ -358,68 +353,6 @@
     });
   }
 
-  function switchAuthForm(signup, email) {
-    const loginForm = q('#login-form');
-    const signupForm = q('#signup-form');
-    if (!loginForm || !signupForm) return;
-    const source = signup ? q('#login-email') : q('#signup-email');
-    const target = signup ? q('#signup-email') : q('#login-email');
-    target.value = email ?? source.value.trim();
-    loginForm.classList.toggle('hidden', signup);
-    signupForm.classList.toggle('hidden', !signup);
-    q('#login-password').value = '';
-    q('#signup-password').value = '';
-    q('#signup-confirm-password').value = '';
-    setAuthStatus('');
-    target.focus();
-  }
-
-  async function registerWithPassword(event) {
-    event.preventDefault();
-    const email = q('#signup-email').value.trim().toLowerCase();
-    const password = q('#signup-password').value;
-    const confirmation = q('#signup-confirm-password').value;
-    const button = q('#signup-submit');
-    const back = q('#show-login');
-    if (!email || password.length < 10) {
-      setAuthStatus('Informe um e-mail válido e uma senha com pelo menos 10 caracteres.', 'error');
-      return;
-    }
-    if (password !== confirmation) {
-      setAuthStatus('As senhas não coincidem. Confira e tente novamente.', 'error');
-      return;
-    }
-    if (button.disabled) return;
-    button.disabled = true;
-    back.disabled = true;
-    setAuthStatus('Criando sua conta…');
-    try {
-      const { data, error } = await client.auth.signUp({
-        email,
-        password,
-        options: { emailRedirectTo: AUTH_REDIRECT_URL }
-      });
-      if (error) {
-        setAuthStatus(authErrorMessage(error), 'error');
-        return;
-      }
-      if (data?.session) {
-        // PKCE signup normally requires email verification; do not proceed with an unexpected session.
-        await client.auth.signOut({ scope: 'local' });
-        switchAuthForm(false, email);
-        setAuthStatus('Não foi possível confirmar a segurança do cadastro. Fale com o responsável pelo painel.', 'error');
-        return;
-      }
-      switchAuthForm(false, email);
-      setAuthStatus('Confira sua caixa de entrada e o spam. Se receber um link de confirmação, abra-o no mesmo navegador e depois entre com sua nova senha. Se já tiver conta, use Esqueci a senha.', 'success');
-    } catch (error) {
-      setAuthStatus(authErrorMessage(error), 'error');
-    } finally {
-      button.disabled = false;
-      back.disabled = false;
-    }
-  }
-
   async function loginWithPassword(event) {
     event.preventDefault();
     const email = q('#login-email').value.trim();
@@ -435,27 +368,6 @@
       return;
     }
     if (data?.user) await enterWithUser(data.user);
-  }
-
-  async function resetPassword() {
-    const emailField = q('#login-email');
-    const email = emailField.value.trim();
-    if (!email) {
-      setAuthStatus('Digite o e-mail cadastrado no painel.', 'error');
-      emailField.focus();
-      return;
-    }
-    setAuthStatus('Enviando link de recuperação…');
-    const button = q('#reset-btn');
-    if (button) button.disabled = true;
-    try {
-      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT_URL });
-      setAuthStatus(error ? authErrorMessage(error) : 'Solicitação enviada. Se o e-mail estiver cadastrado, confira a caixa de entrada e a pasta de spam.', error ? 'error' : 'success');
-    } catch (error) {
-      setAuthStatus(authErrorMessage(error), 'error');
-    } finally {
-      if (button) button.disabled = false;
-    }
   }
 
   async function updateRecoveredPassword(event) {
