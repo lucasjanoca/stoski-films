@@ -416,7 +416,9 @@
     const { data, error } = await client
       .from('stoski_admins')
       .select('id,user_id,email,name,role,active')
-      .eq('active', true);
+      .eq('user_id', user.id)
+      .eq('active', true)
+      .maybeSingle();
 
     if (error) {
       console.warn(error);
@@ -425,7 +427,7 @@
       return;
     }
 
-    currentAdmin = (data || []).find(item => item.user_id === user.id) || null;
+    currentAdmin = data;
     if (!currentAdmin) {
       showOnly('unauthorized');
       return;
@@ -445,7 +447,7 @@
     showStatus('Carregando conteúdo…', 'info', 0);
     const { data, error } = await client
       .from('stoski_site_config')
-      .select('data,revision,updated_at,updated_by')
+      .select('data,revision,updated_at')
       .eq('id', 1)
       .single();
 
@@ -1002,7 +1004,7 @@
       .from('stoski_site_config')
       .update({ data: publishing })
       .eq('id', 1)
-      .select('data,revision,updated_at,updated_by')
+      .select('data,revision,updated_at')
       .single();
 
     saveBtn.textContent = 'Salvar e publicar';
