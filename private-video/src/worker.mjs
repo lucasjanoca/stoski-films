@@ -1,4 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
+import {signPart,zipStream} from './delivery.mjs';
+const PREFIX='/private-video';
 
 const encoder = new TextEncoder();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -79,6 +81,7 @@ async function rpc(env, op, p={}) {
     const err=await r.json().catch(()=>({}));
     if (err.code==='42501') fail(403,'forbidden');
     if (err.code==='P0002') fail(404,'not_found');
+    if (err.message==='download_budget_exceeded') fail(429,'download_budget_exceeded');
     if (['quota_exceeded','incomplete','conflict','expired','size_mismatch'].includes(err.message)) fail(409,err.message);
     fail(503,'database_unavailable');
   }
@@ -155,6 +158,7 @@ async function newPassword(data) {
   return {password_salt:salt,password_hash:await passwordHash(data.password,salt)};
 }
 async function removeStoredFile(env,file) {
+  if (file.state==='deleted') return true;
   // A crashed createMultipartUpload may leave no upload ID in SQL. Retain the
   // reservation until an operator reconciles it; never guess that storage is free.
   if (!file.upload_id) return false;
@@ -163,7 +167,7 @@ async function removeStoredFile(env,file) {
   await rpc(env,'cleanup_done',{file_id:file.id});
   return true;
 }
-async function handle(request,env) {
+async function handle(request,env,ctx) {
   if (env.PRIVATE_VIDEO_ENABLED!=='true') fail(503,'private_area_not_enabled');
   if (!env.VIDEOS || !env.SUPABASE_BACKEND_KEY || !env.SUPABASE_PUBLIC_KEY || !env.TURNSTILE_SECRET) fail(503,'configuration_incomplete');
   const url=new URL(request.url);
@@ -171,11 +175,13 @@ async function handle(request,env) {
   if (!['GET','HEAD','POST','PUT'].includes(request.method)) fail(405,'method_not_allowed');
   if (['POST','PUT'].includes(request.method) && request.headers.get('Origin')!==env.APP_ORIGIN) fail(403,'invalid_origin');
   if (request.headers.get('Sec-Fetch-Site')==='cross-site') fail(403,'cross_site_request');
-  const path=url.pathname;
+  if (!url.pathname.startsWith(`${PREFIX}/`)) fail(404,'not_found');
+  const path=url.pathname.slice(PREFIX.length);
   if (path==='/api/config' && request.method==='GET') return json({sitekey:env.TURNSTILE_SITE_KEY});
-  if (!path.startsWith('/api/') && !path.startsWith('/media/')) {
+  if (!path.startsWith('/api/') && !path.startsWith('/media/') && !path.startsWith('/zip/')) {
     if (!['GET','HEAD'].includes(request.method)) fail(405,'method_not_allowed');
-    return env.ASSETS.fetch(request);
+    const assetUrl=new URL(request.url);assetUrl.pathname=path;
+    return env.ASSETS.fetch(new Request(assetUrl,request));
   }
   await rate(env,request,'api',240);
   if (path==='/api/login' && request.method==='POST') {
@@ -205,7 +211,21 @@ async function handle(request,env) {
     const data=await body(request); if (!['inline','attachment'].includes(data.mode)) fail(400,'invalid_mode');
     const token=randomToken();
     await rpc(env,'ticket',{file_id:id(match[1]),mode:data.mode,ticket_hash:await hash(token),session_hash:await eventSession(request)});
-    return json({url:`/media/${token}`,expires_in:300});
+    return json({url:`${PREFIX}/media/${token}`,expires_in:300});
+  }
+  if ((match=/^\/api\/events\/([^/]+)\/zip$/.exec(path)) && request.method==='POST') {
+    await rate(env,request,'zip',2);
+    const token=randomToken();
+    await rpc(env,'zip_ticket',{event_id:id(match[1]),ticket_hash:await hash(token),session_hash:await eventSession(request)});
+    return json({url:`${PREFIX}/zip/${token}`,expires_in:300});
+  }
+  if ((match=/^\/zip\/([^/]+)$/.exec(path)) && request.method==='GET') {
+    if (!TOKEN.test(match[1])) fail(404,'not_found');
+    const p={ticket_hash:await hash(match[1]),session_hash:await eventSession(request)};
+    const bundle=await rpc(env,'zip_media',{...p,start:true});
+    const stream=zipStream(bundle.files,f=>env.VIDEOS.get(f.object_key),()=>rpc(env,'zip_media',{...p,continuation:true}),()=>console.error(JSON.stringify({event:'zip_stream_failed'})));
+    ctx.waitUntil(stream.task);
+    return new Response(stream.body,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="Stoski-Films.zip"'}});
   }
   if ((match=/^\/media\/([^/]+)$/.exec(path)) && ['GET','HEAD'].includes(request.method)) {
     if (!TOKEN.test(match[1])) fail(404,'not_found');
@@ -263,37 +283,52 @@ async function handle(request,env) {
     if (path==='/api/admin/events' && request.method==='POST') {
       const data=await body(request);
       if (typeof data.title!=='string'||data.title.length<1||data.title.length>160) fail(400,'invalid_title');
-      return json(await run('admin_create',{title:data.title,...await newPassword(data)}),201);
+      return json(await run('admin_create',{title:data.title,client_id:id(data.client_id),...await newPassword(data)}),201);
     }
-    if ((match=/^\/api\/admin\/events\/([^/]+)\/(revoke|renew|password)$/.exec(path)) && request.method==='POST') {
+    if (path==='/api/admin/clients' && request.method==='POST') {
+      const data=await body(request);
+      if(typeof data.name!=='string'||!data.name.trim()||data.name.length>160)fail(400,'invalid_name');
+      return json(await run('admin_client',{name:data.name.trim()}),201);
+    }
+    if ((match=/^\/api\/admin\/events\/([^/]+)\/files$/.exec(path)) && request.method==='GET') return json(await run('admin_files',{event_id:id(match[1])}));
+    if ((match=/^\/api\/admin\/files\/([^/]+)\/delete$/.exec(path)) && request.method==='POST') {
+      const f=await run('admin_delete',{file_id:id(match[1])});
+      return json({removed:await removeStoredFile(env,f)});
+    }
+    if ((match=/^\/api\/admin\/events\/([^/]+)\/(revoke|renew|password|publish)$/.exec(path)) && request.method==='POST') {
       const p={event_id:id(match[1])};
       if (match[2]==='password') Object.assign(p,await newPassword(await body(request)));
       return json(await run(`admin_${match[2]}`,p));
     }
     if ((match=/^\/api\/admin\/events\/([^/]+)\/uploads$/.exec(path)) && request.method==='POST') {
       const data=await body(request); filename(data.filename);
-      if (!TYPES.has(data.content_type)||!Number.isSafeInteger(data.bytes)||data.bytes<1||data.bytes>250000000000) fail(400,'invalid_file');
+      if (!TYPES.has(data.content_type)||!Number.isSafeInteger(data.bytes)||data.bytes<1||data.bytes>40000000000||!(/\.(mp4|mov|webm)$/i.test(data.filename))) fail(400,'invalid_file');
       const file=await run('admin_reserve',{event_id:id(match[1]),filename:data.filename,content_type:data.content_type,bytes:data.bytes});
-      const upload=await env.VIDEOS.createMultipartUpload(file.object_key,{httpMetadata:{contentType:file.content_type}});
+      const upload=await env.VIDEOS.createMultipartUpload(file.object_key,{httpMetadata:{contentType:file.content_type,cacheControl:'private, no-store'}});
       try { await run('admin_attach',{file_id:file.id,upload_id:upload.uploadId}); }
       catch(error) { await upload.abort(); throw error; }
       return json({id:file.id,part_size:file.part_size,bytes:file.bytes,parts:[]},201);
     }
-    if ((match=/^\/api\/admin\/uploads\/([^/]+)(?:\/(parts\/\d+|complete|abort))?$/.exec(path))) {
+    if ((match=/^\/api\/admin\/uploads\/([^/]+)(?:\/(parts\/\d+\/(sign|ack)|complete|abort))?$/.exec(path))) {
       const fileId=id(match[1]); const operation=match[2];
       if (!operation && request.method==='GET') {
         const f=await run('admin_upload',{file_id:fileId});
         return json({id:f.id,bytes:f.bytes,part_size:f.part_size,filename:f.filename,state:f.state,parts:f.parts.map(p=>p.partNumber)});
       }
-      if (operation?.startsWith('parts/') && request.method==='PUT') {
+      if (operation?.startsWith('parts/') && request.method==='POST') {
         const number=Number(operation.split('/')[1]);
-        const f=await run('admin_upload',{file_id:fileId}); if (f.state!=='uploading') fail(409,'conflict');
+        const data=await body(request);
+        if(!/^[A-Za-z0-9+/]{22}==$/.test(data.md5||''))fail(400,'invalid_checksum');
+        const f=await run('admin_sign_part',{file_id:fileId,number,md5:data.md5});
         const expected=partLength(f,number);
-        // Bounded 32 MiB per request; exact observed bytes, never trust declared size.
-        const bytes=await readLimited(request,expected);
-        if (bytes.length!==expected) fail(400,'part_size_mismatch');
-        const part=await env.VIDEOS.resumeMultipartUpload(f.object_key,f.upload_id).uploadPart(number,bytes);
-        await run('admin_part',{file_id:fileId,number,etag:part.etag});
+        if(match[3]==='sign')return json(await signPart(env,f,number,data.md5,expected));
+        const etag=typeof data.etag==='string'?data.etag.replace(/^"|"$/g,''):'';
+        if(!/^[A-Za-z0-9_+/=-]{1,256}$/.test(etag))fail(400,'invalid_etag');
+        // R2 complete verifies these ETags against actual stored parts. A false
+        // acknowledgement cannot make an unuploaded or altered object ready.
+        // Treat the ETag as opaque. Content-MD5 is checked by S3 against the
+        // signed request, and completion checks that the stored ETag exists.
+        await run('admin_part',{file_id:fileId,number,etag});
         return json({part:number});
       }
       if (operation==='complete' && request.method==='POST') {
@@ -313,8 +348,8 @@ async function handle(request,env) {
   fail(404,'not_found');
 }
 export default {
-  async fetch(request,env) {
-    try { return secure(await handle(request,env)); }
+  async fetch(request,env,ctx) {
+    try { return secure(await handle(request,env,ctx)); }
     catch(error) {
       const status=error instanceof HttpError?error.status:503;
       // Never log URL, query, cookie, credentials, Supabase errors or bodies.
@@ -327,7 +362,7 @@ export default {
     const files=await rpc(env,'cleanup_claim');
     for (const file of files) {
       try { await removeStoredFile(env,file); }
-      catch { console.error(JSON.stringify({event:'storage_cleanup_failed',file_id:file.id})); }
+      catch { await rpc(env,'cleanup_failed',{file_id:file.id});console.error(JSON.stringify({event:'storage_cleanup_failed',file_id:file.id})); }
     }
   }
 };

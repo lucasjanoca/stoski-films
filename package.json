@@ -9,9 +9,15 @@
     "build:private": "wrangler deploy --config private-video/wrangler.jsonc --dry-run --outdir private-video/dist"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "miniflare": "5.20261201.0-beta",
     "pg": "8.23.1",
     "supabase": "3.5.0",
     "wrangler": "4.171.0"
+  },
+  "dependencies": {
+    "@zip.js/zip.js": "2.25.1",
+    "aws4fetch": "1.0.20",
+    "spark-md5": "3.0.2"
   }
 }

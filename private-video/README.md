@@ -1,151 +1,66 @@
-# Vídeos privados — Stoski Films
+# Entregas privadas — Stoski Films
 
-Implementação no repositório existente de Henrique Stoski. O portfólio e o CMS
-públicos continuam no GitHub Pages. Este módulo deve ser hospedado em um Worker
-separado, em origem própria, com seus quatro arquivos de interface em `public/`.
-Não apontar o domínio público inteiro para este Worker.
+Os controles ficam na aba **Entregas privadas do admin.html existente**, sem outro painel. O cliente usa `/private-video/?event=UUID`. O Worker deve atender somente `stoski-films.infotech-io.com.br/private-video/*`; as páginas públicas seguem no GitHub Pages. A rota ainda não foi configurada.
 
-## Estado em 5 de dezembro de 2026
+## Estado em 6 de dezembro de 2026
 
-- Schema `stoski_video` aplicado no Supabase já usado pelo site, sem alterar o CMS.
-- Nove tabelas com RLS habilitado e forçado; nenhum acesso concedido a `anon` ou
-  `authenticated`. A RPC pública aceita apenas o backend (`service_role`).
-- Dois administradores existentes cadastrados na lista privada. Ambos ainda
-  precisam cadastrar MFA para usar o módulo. Nenhum cadastro MFA foi feito em nome deles.
-- Worker e telas implementados e compilados localmente; **não publicados**.
-- `PRIVATE_VIDEO_ENABLED=false`, sem domínio de produção ou segredos no código.
-- Cloudflare respondeu HTTP 403 / código 10042 ao listar R2: serviço não habilitado.
-  Nenhum bucket, contratação, assinatura ou recurso cobrável foi criado.
-- A autenticação real, o Turnstile real e o armazenamento remoto ainda não foram
-  validados de ponta a ponta. Não entregar este estado como plataforma liberada.
+- Duas migrações aplicadas no Supabase: 13 tabelas privadas com RLS habilitado/forçado, sem acesso de anon/authenticated; RPC exclusiva do backend.
+- Dois administradores privados existentes; nenhum MFA verificado. Cada um precisa cadastrar seu próprio TOTP.
+- Worker compilado, **não publicado**, `PRIVATE_VIDEO_ENABLED=false`.
+- R2 desativado: HTTP 403, código 10042. Nenhum bucket, contratação ou recurso pago foi criado. Não há dados reais de clientes neste módulo.
+- Auth/Turnstile reais, CORS/assinaturas R2 remotas e operação sob carga continuam pendentes. Não liberar para produção com base apenas nos testes locais.
 
-## Controles implementados
+## Controles de segurança
 
-O cliente recebe um identificador aleatório de evento e uma senha exclusiva
-(mínimo 20 caracteres; a interface gera 24 bytes aleatórios). O backend valida
-Turnstile, limites de tentativas e PBKDF2-SHA256 com salt individual. A senha
-nunca aparece no CMS público nem pode ser consultada novamente.
+Senha exclusiva por evento (mínimo 20 caracteres, gerador de 24 bytes aleatórios), PBKDF2-SHA256 com salt e comparação constante. Sessão aleatória de 256 bits, somente hash no banco, cookie __Host- Secure/HttpOnly/SameSite=Strict, até 12h. Evento, versão, sessão, validade e vínculo do arquivo são conferidos no servidor. Troca de senha, revogação ou logout bloqueiam próximas requisições.
 
-A sessão do cliente usa segredo de 256 bits em cookie `__Host-`, `Secure`,
-`HttpOnly`, `SameSite=Strict`, validade máxima de 12 horas. Só o hash é armazenado.
-Toda consulta de evento, emissão de link e leitura de mídia verifica evento,
-versão de acesso, sessão, expiração e vínculo do arquivo. Mutação exige a origem
-exata. Não há CORS aberto. Respostas privadas usam `no-store` e `no-referrer`.
+Admin usa Supabase Auth no backend e TOTP. JWT fica em cookie HttpOnly; refresh token não é persistido nem entregue ao navegador. Cada operação exige AAL2, sessão viva, usuário ativo e presença nas listas CMS e stoski_video.admins. O CMS antigo não pode conceder acesso privado sozinho. Após expirar, a sessão privada exige novo login.
 
-Links de mídia têm cinco minutos e exigem também a sessão que os emitiu. Não são
-URLs públicas do R2 nem links S3 que continuariam válidos após uma revogação.
-Revogar o evento, alterar a senha ou sair invalida as próximas requisições.
-Uma transferência já iniciada pode terminar; bytes já recebidos não podem ser
-recolhidos. Os clientes autorizados ainda podem compartilhar os arquivos baixados.
+Origin exato nas mutações. Turnstile valida hostname, ação e uso único; indisponibilidade nega acesso. Limites atômicos: 240 req/min/IP; 8 logins cliente/min/IP; 20 tentativas/min/evento; 5 logins admin/min/IP; 8 operações MFA/min/IP; 2 emissões ZIP/min/IP. Orçamento adicional de 2 TB/dia/evento para concessões de download individual/ZIP: não mede tráfego efetivo nem constitui teto financeiro; reprodução/reuso de links também geram operações.
 
-O administrador entra pelo backend com Supabase Auth e confirma TOTP. Tokens de
-acesso ficam apenas em cookie protegido; refresh tokens não são entregues ao
-navegador nem persistidos. Após a expiração do JWT, é necessário entrar novamente.
-Cada operação exige `aal2`, sessão presente em `auth.sessions`, usuário habilitado,
-admin ativo no CMS e na lista independente `stoski_video.admins`. Permissões do
-CMS antigo não conseguem cadastrar um novo administrador de vídeos.
+No-store, no-referrer, CSP, HSTS, nosniff e anti-frame. Novos dados da interface usam textContent. Credenciais R2 e chave privilegiada Supabase ficam somente no Worker. Logs não incluem URL/cookie/senha/corpo; tracing desabilitado. Pacote público tem lista explícita e exclui backend/SQL/testes/dependências.
 
-O rate limiting é atômico no Postgres, compartilhado por todas as instâncias:
-240 requisições/minuto/IP, 8 logins de evento/minuto/IP, 20 tentativas/minuto/evento,
-5 logins administrativos/minuto/IP e 8 operações MFA/minuto/IP. Falha de banco ou
-Siteverify nega acesso. Siteverify exige ação e hostname corretos; hashes dos
-tokens aceitos impedem reutilização local por até um dia.
+## Uploads e armazenamento
 
-## Uploads, capacidade e expiração
+- **40 GB decimais por arquivo**, MP4/MOV/WebM; validação de extensão/MIME. Não há decodificação, transcodificação, antivírus ou garantia de codec.
+- Multipart direto navegador → S3/R2, partes de 32 MiB. Worker só autoriza/assina. PUT de 5 minutos vincula objeto/upload/parte, **Content-Length e Content-MD5 assinados**.
+- MD5 de cada parte fixado na primeira assinatura impede alteração silenciosa na retomada. R2 valida Content-MD5 e ETags na conclusão; backend confere tamanho final. ETag tratado como identificador opaco.
+- **1 TB decimal** reservado sob trava atômica. Pendências/interrupções/exclusões não confirmadas continuam ocupando quota. Não permitir outros gravadores no bucket.
+- Seleção múltipla, progresso, velocidade/estimativa, três tentativas por parte, pausa, cancelamento e retomada no mesmo navegador com o mesmo arquivo. LocalStorage guarda apenas referência/ID/fingerprint. Reserva de 24h.
+- CORS deve permitir somente origem do painel, PUT, Content-MD5/Content-Type e expor ETag. Exemplo S3 em r2-cors.s3.json. Isso não autoriza leitura pública.
 
-- Capacidade exclusiva do Henrique: **1 TB decimal = 1.000.000.000.000 bytes**.
-- Arquivo individual: até 250.000.000.000 bytes. Partes de 32 MiB (última menor),
-  no máximo 7.451 partes nesse limite. Os originais não são transcodificados.
-- Uma trava de linha serializa reservas de espaço. A soma inclui arquivos prontos,
-  uploads pendentes, interrompidos e aguardando exclusão.
-- O servidor verifica o número e o tamanho efetivo de cada parte, guarda os ETags
-  retornados pelo R2 e confere o tamanho final antes de liberar o arquivo.
-- O navegador guarda apenas o identificador e a referência local do envio, sem
-  senha/token. Reescolher o mesmo original permite continuar partes confirmadas.
-- Reservas expiram em 24 horas. O job aborta multipart abandonado e exclui objetos.
-  Espaço só é liberado após confirmação do R2. Uma reserva sem upload ID por falha
-  no momento de criação é mantida para reconciliação manual; não se presume espaço livre.
-- Eventos expiram 90 dias após criação. Renovação, antes da expiração, define mais
-  90 dias a partir do momento da renovação. Expiração bloqueia acesso imediatamente;
-  o job tenta excluir a cada 15 minutos, em lotes de dez, repetindo em caso de falha.
-- A trava do evento serializa renovação e início da exclusão. Não há renovação
-  depois que o evento expirou ou entrou em exclusão.
-- Histórico registra logins permitidos/negados, emissão de links, reprodução,
-  download solicitado, reservas, uploads concluídos, revogação, renovação e exclusão.
-  Um registro de download significa requisição autorizada, não prova de recebimento completo.
-  Retenção: 180 dias. Logs do Worker não incluem URL, cookies, senhas ou corpos.
+## Downloads e ZIP64
 
-O limite de 1 TB é de armazenamento reservado por esta aplicação; não constitui
-um teto financeiro de operações/requests. Não conectar outros gravadores ao bucket.
+Links de mídia: tokens aleatórios de 5 minutos vinculados à sessão, sem expor leitura pública R2. GET/HEAD/Range revalidam acesso; original permanece intacto. Player renova o link durante reprodução e orienta download para formato incompatível.
 
-## Validação executada
+ZIP64 por zip.js, STORE, streaming com backpressure e uma entrada por vez; nenhum ZIP permanente ou arquivo completo em memória. UUID prefixa nomes para evitar colisão/traversal. Autorização antes e entre arquivos; continuidade depende da sessão/evento após iniciar. Falha/cancelamento aborta o fluxo, sem temporários. Interrupção exige novo ZIP, sem Range; até 2.000 arquivos. CPU/memória/duração de ZIP grande ainda precisam ser medidos remotamente.
 
-`npm run test:security` executa 26 testes usando Postgres 17 local e workerd com R2
-local. Os limites de segurança do banco e as operações R2 são reais nesses runtimes;
-as respostas externas de Supabase Auth e Turnstile são simuladas para testar sucesso,
-falha e replay. Miniflare acompanha a versão empacotada no Wrangler; o runtime local
-usa compatibility date 2026-12-01 e o alvo de publicação 2026-12-05.
+Transferência já iniciada pode terminar após revogação; bytes recebidos não podem ser recolhidos. Não há DRM que impeça compartilhamento pelo cliente.
 
-Inclui acesso anônimo/cruzado, IDs inválidos, cookie ausente, token administrativo
-forjado, AAL1, sessão revogada, admin removido, RLS com grant acidental, CSRF,
-Turnstile inválido/repetido, concorrência de quotas/rate limit, links expirados,
-troca de senha, logout, Range/suffix, partes fora do limite, retomada, falha entre
-conclusão R2 e confirmação SQL, expiração, exclusão efetiva e reservas órfãs.
-Um original sintético de 32 MiB + 17 bytes passou por duas partes e preservou SHA-256.
-As reservas concorrentes testaram 1 TB de metadados, sem transmitir 1 TB.
+## Retenção e exclusão
 
-No Supabase real, `test/hosted-rollback.sql` passou e desfez todas as fixtures.
-A chamada anônima à RPC real retornou HTTP 401 / SQLSTATE 42501.
-Depois do teste, eventos e arquivos permaneceram zerados. Hashes de conteúdo e
-políticas do CMS ficaram iguais; o site público retornou HTTP 200.
+Eventos começam em preparação e sem acesso. **Liberar ao cliente**, com ao menos um arquivo pronto, inicia 90 dias. Renovação antes do vencimento define mais 90 dias a partir da renovação. Expiração bloqueia imediatamente, independentemente da remoção física.
 
-Varredura por padrões: 236 commits e 299 blobs históricos disponíveis localmente,
-mais arquivos de trabalho; nenhum segredo identificado. Isso não abrange issues,
-logs históricos do GitHub Actions, forks ou refs não acessíveis. `npm audit` retornou
-zero vulnerabilidades conhecidas nas dependências resolvidas. O Worker não tem
-dependências npm de produção. O empacotamento público contém 27 arquivos idênticos
-aos originais, sem backend, SQL, testes ou dependências.
+Cron de 15 minutos, lotes de dez: marca inacessível, aborta multipart/exclui R2 e só então libera quota. Repetição idempotente; falhas ficam pendentes, auditadas e repetidas. Exclusão manual tem confirmação na interface. Falha de criação antes de persistir upload ID mantém reserva para reconciliação manual; nunca presume espaço livre. Rascunhos com originais prontos permanecem até liberação ou exclusão.
 
-## Antes de liberar
+Lifecycle complementar: abort de multipart incompleto (padrão R2 de 7 dias; avaliar 1 dia junto à reserva). **Não** excluir originais por lifecycle fixo de 90 dias: ignoraria liberação e renovação. Auditoria por 180 dias; download registrado indica solicitação, não recebimento completo. Painel exibe armazenamento usado/reservado.
 
-1. Obter autorização para habilitar R2 e eventual cobrança por consumo. Criar
-   `stoski-private-videos`, manter `r2.dev` desabilitado, sem domínio público,
-   sem CORS aberto e verificar acesso anônimo negado. Configurar abort de multipart
-   como defesa adicional; não aplicar lifecycle de exclusão de originais aos 90 dias,
-   pois a renovação é controlada pelo banco.
-2. Definir a origem privada e usar o mesmo hostname exato no Worker e no Turnstile.
-   Criar/configurar o widget com ações `event_login` e `admin_login`.
-3. Gravar `SUPABASE_BACKEND_KEY`, `SUPABASE_PUBLIC_KEY` e `TURNSTILE_SECRET` no
-   cofre de segredos do Worker. Preferir uma chave secreta Supabase exclusiva deste
-   backend. Ela continua tendo privilégios do projeto compartilhado; proteger seu acesso.
-   Nunca enviar os valores por chat, GitHub ou variáveis públicas do frontend.
-4. Cadastrar MFA pelos próprios administradores. A lista privada é administrada
-   por operador de banco autorizado; não sincronizar automaticamente novas pessoas do CMS.
-5. Validar em ambiente separado antes de ativar: login real, MFA, token Turnstile
-   aceito uma vez e replay negado, bucket privado, cookies HTTPS, isolamento entre
-   dois eventos, Range, revogação, cron e falhas de rede. Testar os arquivos reais
-   de 30–50 GB e os casos de 150–250 GB, latência, CPU, memória, mobile e custos.
-6. Publicar em origem separada, verificar bindings e logs, só então ativar a flag.
-   O CMS público não depende dessa ativação. Desativar a flag bloqueia o módulo e
-   pausa o job; nenhuma migração reversa destrutiva é necessária para desativação.
+## Evidências e limites
 
-## ZIP64 sob demanda
+Suíte de 33 testes com Postgres 17 e workerd/Miniflare locais. Auth/Siteverify simulados; assinaturas S3 verificadas em simulador de tamanho/checksum/assinatura; upload/conclusão/exclusão usam R2 local. Miniflare gera ETags opacos, diferentes dos MD5 documentados para partes S3 reais.
 
-Avaliação: tecnicamente possível por streaming no formato ZIP64, método STORE
-(sem recompressão), mantendo somente os originais no R2. ZIP comum de 32 bits não
-é adequado aos volumes previstos. Não foi implementado nem habilitado o botão
-"baixar todos": faltam teste real de 150–250 GB, CRC32, memória/CPU, interrupção,
-retomada e compatibilidade dos descompactadores usados pelos clientes.
+Cobertura: anônimo/cruzado, IDs inválidos, IDOR, RLS mesmo com grant acidental, CSRF, JWT forjado/AAL1, MFA, senha/revogação/sessão/link expirados, Turnstile/rate limit, quota concorrente de 1 TB, retomada, adulteração de partes, original sintético de 32 MiB + 17 bytes com SHA-256 preservado, Range, ZIP64 extraído com CRC, cancelamento/falha de ZIP, liberação e exclusão idempotente. Limites máximos usam metadados: **não foram transferidos 40 GB ou 1 TB**.
 
-Uma conexão interrompida durante ZIP dinâmico pode exigir regeneração. Um ZIP
-temporário no bucket seria outra cópia e precisaria de reserva atômica adicional,
-prazo curto e autorização de custo; não foi criado. A entrega atual prioriza o
-download individual original com Range. Nenhuma contratação para ZIP foi realizada.
+No Supabase real, test/hosted-rollback.sql passou após a segunda migração; fixtures revertidas, eventos/arquivos zerados. Políticas CMS mantiveram mesmo hash antes/depois. Nenhum arquivo real foi usado em exclusões.
 
-Referências: [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/),
-[multipart](https://developers.cloudflare.com/r2/objects/upload-objects/),
-[limites Workers](https://developers.cloudflare.com/workers/platform/limits/),
-[Turnstile](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/),
-[Supabase MFA](https://supabase.com/docs/guides/auth/auth-mfa),
-[RLS](https://supabase.com/docs/guides/database/postgres/row-level-security),
-[especificação ZIP64 da PKWARE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT).
+HTML/acessibilidade/referências das cinco páginas passaram. Painel conferido em preview sintético a 390/1280 px, sem transbordamento horizontal; não substitui teste do navegador com backend real. Varredura local: 237 commits/321 blobs e arquivos de trabalho, sem padrões de segredos. Não abrange forks, issues, logs antigos ou refs indisponíveis. npm audit: zero vulnerabilidades conhecidas nas versões resolvidas.
+
+## Ponto exato de continuidade
+
+1. Autorizar habilitação/cobrança do R2. Criar stoski-private-videos privado, r2.dev desligado, sem domínio público; CORS restrito e lifecycle de abort.
+2. Token S3 restrito ao bucket. Gravar no cofre Worker: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, SUPABASE_BACKEND_KEY, SUPABASE_PUBLIC_KEY, TURNSTILE_SECRET. Nunca enviar valores por chat/Git.
+3. Turnstile para stoski-films.infotech-io.com.br, ações admin_login/event_login; preencher apenas sitekey pública na configuração.
+4. Administradores cadastram TOTP. Validar dois eventos sintéticos no R2 real: assinatura/tamanho/checksum/expiração/CORS, upload/interrupção/retomada, reprodução, ZIP, revogação/logout/cron. Medir 40 GB/ZIP grande/CPU/memória/custo somente após autorizar consumo. Não usar dados reais como fixture.
+5. Revisar/mesclar PR, publicar pacote público e Worker apenas em /private-video/*, ativando a flag após testes reais. Não apontar domínio inteiro ao Worker. Desativar flag também pausa cron.
+
+Referências: [assinaturas R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [UploadPart/Content-MD5](https://developers.cloudflare.com/r2/api/s3/api/), [multipart/lifecycle](https://developers.cloudflare.com/r2/objects/upload-objects/), [ZipWriter](https://gildas-lormeau.github.io/zip.js/api/classes/ZipWriter.html), [limites Workers](https://developers.cloudflare.com/workers/platform/limits/).

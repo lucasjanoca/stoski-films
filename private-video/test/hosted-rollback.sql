@@ -14,8 +14,8 @@ begin
     or has_function_privilege('authenticated','public.stoski_video_rpc(text,jsonb)','EXECUTE') then
     raise exception 'client privileges exposed';
   end if;
-  insert into stoski_video.events(title,password_hash,password_salt) values('rollback security probe A',repeat('0',64),'test') returning id into a;
-  insert into stoski_video.events(title,password_hash,password_salt) values('rollback security probe B',repeat('0',64),'test') returning id into b;
+  insert into stoski_video.events(title,password_hash,password_salt,status,expires_at) values('rollback security probe A',repeat('0',64),'test','active',now()+interval '90 days') returning id into a;
+  insert into stoski_video.events(title,password_hash,password_salt,status,expires_at) values('rollback security probe B',repeat('0',64),'test','active',now()+interval '90 days') returning id into b;
   insert into stoski_video.files(event_id,object_key,filename,content_type,bytes,state)
     values(b,gen_random_uuid()::text,'synthetic.mp4','video/mp4',1,'ready') returning id into f;
   set local role service_role;
