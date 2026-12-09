@@ -30,6 +30,7 @@
   let config = null;
   let savedConfig = null;
   let revision = 0;
+  let serverRevision = null;
   let dirty = false;
   let saveTimer = null;
   let draftTimer = null;
@@ -461,6 +462,7 @@
     const migratedCategories = ensureServiceCategories(config);
     savedConfig = deepClone(data.data);
     revision = data.revision || 1;
+    serverRevision = Number.isInteger(data.revision) ? data.revision : null;
     renderAll();
     setDirty(false);
     displayDraftRecovery();
@@ -1000,10 +1002,13 @@
     if (mobileSaveBtn) mobileSaveBtn.textContent = 'Publicando…';
     showStatus('Salvando e publicando alterações…', 'info', 0);
 
-    const { data, error } = await client
+    let request = client
       .from('stoski_site_config')
       .update({ data: publishing })
-      .eq('id', 1)
+      .eq('id', 1);
+    // Só grava se ninguém publicou desde que este painel carregou o conteúdo.
+    if (serverRevision !== null) request = request.eq('revision', serverRevision);
+    const { data, error } = await request
       .select('data,revision,updated_at')
       .single();
 
@@ -1012,14 +1017,22 @@
     saving = false;
 
     if (error) {
-      showStatus('Falha ao salvar: ' + error.message, 'error', 0);
       setDirty(true);
+      if (error.code === 'PGRST116' && serverRevision !== null) {
+        const { data: latest } = await client.from('stoski_site_config').select('revision').eq('id', 1).single();
+        if (latest && latest.revision !== serverRevision) {
+          showStatus('Não publicado: outra pessoa publicou alterações enquanto você editava. Anote suas mudanças, recarregue a página para ver a versão atual e aplique-as de novo.', 'error', 0);
+          return;
+        }
+      }
+      showStatus('Falha ao salvar: ' + error.message, 'error', 0);
       return;
     }
 
     const moreChanges = JSON.stringify(config) !== JSON.stringify(publishing);
     savedConfig = deepClone(data.data);
     revision = data.revision;
+    serverRevision = Number.isInteger(data.revision) ? data.revision : null;
     if (moreChanges) {
       markDirty();
       showStatus('Publicado! As alterações feitas durante o envio continuam pendentes. Publique novamente para incluí-las.', 'success', 9000);
@@ -1275,7 +1288,7 @@
 
     q('#admin-dialog').close();
     await loadAdmins();
-    showStatus('Administrador adicionado. Ele pode criar a conta usando esse mesmo e-mail.', 'success', 7000);
+    showStatus('Permissão adicionada. Para entrar, essa pessoa precisa de um login com o mesmo e-mail, criado no painel do Supabase em Authentication › Users.', 'success', 10000);
   }
 
   async function deleteAdmin(id) {

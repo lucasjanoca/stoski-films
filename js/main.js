@@ -17,7 +17,7 @@ let PROJECTS = {
     title: 'Presença',
     category: 'Eventos',
     subtitle: 'Eventos · Celebrações',
-    image: 'assets/media/evento.webp',
+    image: 'assets/media/evento.webp?v=20261209',
     video: '',
     story: 'Cobertura em vídeo para registrar energia, movimento e os detalhes que fazem um evento ter personalidade, com uma edição construída para manter a experiência viva.'
   },
@@ -694,8 +694,16 @@ function initQuotePackage() {
       : 'Os serviços selecionados aparecerão aqui.';
     if (length > 0) clearError();
   }
+  function renumberSteps() {
+    let n = 0;
+    document.querySelectorAll('.quote-step').forEach(section => {
+      const badge = section.querySelector('.quote-step-head > span');
+      if (!section.hidden && badge) badge.textContent = String(++n).padStart(2, '0');
+    });
+  }
   function renderServices() {
     step.hidden = !eventSelect.value;
+    renumberSteps();
     list.replaceChildren();
     clearError();
     if (!eventSelect.value) { refreshSummary(); return; }

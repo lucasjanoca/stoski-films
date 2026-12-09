@@ -248,8 +248,8 @@
                 </div>
               </div>
               <div class="upload-field compact">
-                <div><span>Imagem de capa</span><small>JPG, PNG, WebP ou AVIF.</small></div>
-                <input data-path="showreel.cover" type="text" placeholder="https://...">
+                <div><span id="lbl-showreel-cover">Imagem de capa</span><small>JPG, PNG, WebP ou AVIF.</small></div>
+                <input aria-labelledby="lbl-showreel-cover" data-path="showreel.cover" type="text" placeholder="https://...">
                 <label class="btn file-btn small">Enviar capa<input type="file" accept="image/*" data-upload-target="showreel.cover"></label>
               </div>
               <img id="showreel-cover-preview" class="admin-cover-preview" alt="Capa atual do vídeo principal" hidden>
@@ -263,8 +263,8 @@
                 </div>
               </div>
               <div class="upload-field compact video-upload-field">
-                <div><span>Link do vídeo</span><small>Recomendado: vídeo do YouTube como Não listado.</small></div>
-                <input data-path="showreel.video" type="url" placeholder="https://youtu.be/SEU_VIDEO">
+                <div><span id="lbl-showreel-video">Link do vídeo</span><small>Recomendado: vídeo do YouTube como Não listado.</small></div>
+                <input aria-labelledby="lbl-showreel-video" data-path="showreel.video" type="url" placeholder="https://youtu.be/SEU_VIDEO">
                 <div class="media-actions">
                   <button class="btn small" type="button" data-preview-path="showreel.video">Testar vídeo</button>
                   <label class="btn file-btn small">MP4/WebM curto<input type="file" accept="video/mp4,video/webm,.mp4,.webm" data-upload-target="showreel.video"></label>
@@ -283,8 +283,8 @@
               <label class="full"><span>Texto de destaque</span><textarea data-path="about.lead" rows="3"></textarea></label>
               <label class="full"><span>Texto principal</span><textarea data-path="about.text" rows="5"></textarea></label>
               <div class="full upload-field">
-                <div><span>Foto</span><small>URL existente ou nova imagem enviada.</small></div>
-                <input data-path="about.image" type="text">
+                <div><span id="lbl-about-image">Foto</span><small>URL existente ou nova imagem enviada.</small></div>
+                <input aria-labelledby="lbl-about-image" data-path="about.image" type="text">
                 <label class="btn file-btn">Enviar foto<input type="file" accept="image/*" data-upload-target="about.image"></label>
               </div>
               <img id="about-photo-preview" class="admin-cover-preview" alt="Foto atual do Henrique" hidden>
@@ -455,6 +455,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-  <script src="js/admin.js?v=20261202-admin-access" defer></script>
+  <script src="js/admin.js?v=20261209-site-polish" defer></script>
 </body>
 </html>

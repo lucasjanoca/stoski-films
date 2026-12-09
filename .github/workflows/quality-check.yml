@@ -170,6 +170,8 @@ jobs:
             test "$bytes" -le 1000000 || { echo "$file is unexpectedly heavy: $bytes bytes"; exit 1; }
             signature="$(dd if="$file" bs=1 count=12 2>/dev/null | xxd -p -c 12)"
             echo "$signature" | grep -qi '^52494646........57454250$' || { echo "$file is not a valid WEBP RIFF container."; exit 1; }
+            declared="$(python3 -c 'import struct,sys; print(struct.unpack("<I", open(sys.argv[1],"rb").read()[4:8])[0] + 8)' "$file")"
+            test "$declared" -eq "$bytes" || { echo "$file is truncated or padded: header says $declared bytes, file has $bytes."; exit 1; }
           done
 
       - name: Check CMS, video and security posture
