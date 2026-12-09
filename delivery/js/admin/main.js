@@ -1,0 +1,1021 @@
+// Painel de entregas privadas — módulo visual separado do painel atual (/admin.html).
+// Toda a autorização real acontece no Worker; esta interface só reflete o que a API permite.
+
+import { createApi } from '../core/api.js';
+import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core/dom.js';
+import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js';
+import { createAdminAuth, createDemoAuth } from './auth.js';
+import { FEATURES, STORAGE_ALERTS } from './config.js';
+import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js';
+import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js';
+
+let api;
+let auth;
+let demo = null;
+let putPart = xhrPut;
+
+const state = {
+  events: [],
+  eventsLoaded: false,
+  storage: null,
+  files: new Map(),        // eventId → files[]
+  links: new Map(),        // eventId → links[] (sessão atual ou rota proposta)
+  filter: 'all',
+  query: '',
+  editing: null
+};
+const uploads = new Map();  // eventId → [{ id, file, upload, kind, title, filmId, status }]
+let uploadSeq = 0;
+let wakeLock = null;
+
+/* ======================= Utilidades ======================= */
+
+const ERROR_TEXT = {
+  network_error: 'Sem conexão com o servidor. Verifique a internet e tente novamente.',
+  timeout: 'O servidor demorou para responder. Tente novamente.',
+  unauthorized: 'Sua sessão expirou. Entre novamente pelo painel.',
+  forbidden: 'Sua conta não tem permissão para gerenciar entregas.',
+  not_found: 'Registro não encontrado. Ele pode ter sido excluído.',
+  conflict: 'Outra pessoa alterou este registro. Recarregue e tente novamente.',
+  rate_limited: 'Muitas ações seguidas. Aguarde alguns segundos.',
+  storage_quota_exceeded: 'Cota de armazenamento atingida. Exclua arquivos antigos ou amplie a cota.',
+  server_error: 'O servidor encontrou um problema. Tente novamente em instantes.'
+};
+function errorText(error) {
+  return ERROR_TEXT[error?.code] || error?.message || UPLOAD_ERRORS[error?.code] || 'Algo não saiu como esperado.';
+}
+
+function toast(message, tone = 'info') {
+  const el = h('div', { class: 'toast', dataset: { tone }, role: tone === 'error' ? 'alert' : 'status' },
+    icon(tone === 'error' ? 'alert' : 'check'), h('span', {}, message));
+  $('#toasts').append(el);
+  setTimeout(() => { el.dataset.leaving = 'true'; setTimeout(() => el.remove(), 400); }, tone === 'error' ? 7000 : 4200);
+}
+
+function eventStatus(ev) {
+  const days = daysUntil(ev.expires_at);
+  if (ev.status === 'expired' || (days !== null && days <= 0)) return { key: 'expired', label: 'Expirada' };
+  if (ev.status === 'draft') return { key: 'draft', label: 'Rascunho' };
+  if (days !== null && days <= 7) return { key: 'expiring', label: days === 1 ? 'Expira amanhã' : `Expira em ${days} dias` };
+  return { key: 'active', label: 'Ativa' };
+}
+
+function statusPill(ev) {
+  const s = eventStatus(ev);
+  return h('span', { class: 'pill', dataset: { tone: s.key } }, s.label);
+}
+
+function storageLevel(ratio) {
+  return ratio >= STORAGE_ALERTS.critical ? 'critical' : ratio >= STORAGE_ALERTS.warn ? 'warn' : 'ok';
+}
+
+function localReservedBytes() {
+  let total = 0;
+  for (const list of uploads.values()) {
+    for (const item of list) if (item.upload && !['completed', 'canceled'].includes(item.upload.state)) total += item.file.size - item.upload.uploadedBytes;
+  }
+  return total;
+}
+
+function addDaysIso(baseIso, days) {
+  const base = Math.max(Date.now(), parseDate(baseIso)?.getTime() || 0);
+  return endOfDayIso(toDateInput(new Date(base + days * 86400000).toISOString()));
+}
+
+function phoneToWhatsApp(phone) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length <= 11) digits = '55' + digits;
+  return digits;
+}
+
+/* ======================= Confirmação ======================= */
+
+function confirmAction({ title, text, ok = 'Confirmar', typed = '' }) {
+  const dialog = $('#confirm-dialog');
+  const input = $('#confirm-input');
+  const okBtn = $('#confirm-ok');
+  $('#confirm-title').textContent = title;
+  $('#confirm-text').textContent = text;
+  okBtn.textContent = ok;
+  $('#confirm-type-field').hidden = !typed;
+  input.value = '';
+  okBtn.disabled = !!typed;
+  if (typed) {
+    $('#confirm-type-label').textContent = `Digite ${typed} para confirmar`;
+    input.oninput = () => { okBtn.disabled = input.value.trim().toUpperCase() !== typed; };
+  }
+  dialog.returnValue = '';
+  dialog.showModal();
+  if (typed) input.focus();
+  return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true }));
+}
+
+/* ======================= Portão de acesso ======================= */
+
+function gate(title, text = '', actions = [], spinning = false) {
+  document.body.dataset.gate = spinning ? 'checking' : 'blocked';
+  $('#gate').hidden = false;
+  $('#app').hidden = true;
+  $('#gate-title').textContent = title;
+  $('#gate-text').textContent = text;
+  $('#gate-spinner').hidden = !spinning;
+  setChildren($('#gate-actions'), actions);
+}
+
+async function checkAccess() {
+  gate('Verificando acesso…', '', [], true);
+  const session = await auth.session().catch(() => null);
+  if (!session) {
+    return gate('Entre pelo painel administrativo', 'As entregas usam a mesma conta do painel do site. Faça login e volte para esta página.',
+      [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]);
+  }
+  try {
+    state.storage = await api.get('/admin/storage');
+  } catch (error) {
+    if (error.code === 'unauthorized') return gate('Sessão expirada', 'Entre novamente pelo painel administrativo.', [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]);
+    if (error.code === 'forbidden') return gate('Acesso não autorizado', 'Sua conta não tem permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html' }, 'Voltar ao painel')]);
+    const notReady = error.code === 'not_found' || error.status === 404 || error.code === 'invalid_response';
+    return gate(notReady ? 'Módulo de entregas ainda não conectado' : 'Não foi possível conectar',
+      notReady ? 'A API de entregas ainda não está disponível neste ambiente. Nenhum dado foi alterado.' : errorText(error),
+      [h('button', { class: 'btn btn-ghost', type: 'button', onclick: checkAccess }, icon('refresh'), 'Tentar novamente')]);
+  }
+  $('#rail-user').textContent = session.user?.email || '';
+  document.body.dataset.gate = 'open';
+  $('#gate').hidden = true;
+  $('#app').hidden = false;
+  renderStorageWidgets();
+  route();
+}
+
+/* ======================= Dados ======================= */
+
+async function loadEvents(force = false) {
+  if (state.eventsLoaded && !force) return state.events;
+  const data = await api.get('/admin/events');
+  state.events = Array.isArray(data) ? data : (data?.events || []);
+  state.eventsLoaded = true;
+  return state.events;
+}
+
+async function refreshStorage() {
+  try { state.storage = await api.get('/admin/storage'); renderStorageWidgets(); } catch (_) { /* mantém último valor */ }
+}
+
+function findEvent(id) { return state.events.find(ev => String(ev.id) === String(id)); }
+
+function upsertEvent(ev) {
+  const index = state.events.findIndex(item => String(item.id) === String(ev.id));
+  if (index >= 0) state.events[index] = { ...state.events[index], ...ev };
+  else state.events.unshift(ev);
+}
+
+/* ======================= Armazenamento ======================= */
+
+function storageNumbers() {
+  const s = state.storage || {};
+  const quota = Number(s.quota_bytes) || 0;
+  const used = Number(s.used_bytes) || 0;
+  const reserved = (Number(s.reserved_bytes) || 0);
+  const ratio = quota ? (used + reserved) / quota : 0;
+  return { quota, used, reserved, ratio, level: storageLevel(ratio) };
+}
+
+function meter(ratio, level) {
+  const bar = h('span');
+  bar.style.width = Math.min(100, Math.max(0, ratio * 100)).toFixed(2) + '%';
+  return h('div', { class: 'meter', dataset: { level }, role: 'img', 'aria-label': `${Math.round(ratio * 100)}% da cota utilizada` }, bar);
+}
+
+function renderStorageWidgets() {
+  const { quota, used, reserved, ratio, level } = storageNumbers();
+  setChildren($('#rail-storage'),
+    h('p', { class: 'rail-storage-label' }, 'Armazenamento'),
+    meter(ratio, level),
+    h('p', { class: 'rail-storage-value' }, quota ? `${formatBytes(used + reserved)} de ${formatBytes(quota, 0)}` : formatBytes(used)));
+
+  const alerts = $('#alerts');
+  clear(alerts);
+  if (quota && level !== 'ok') {
+    alerts.append(h('div', { class: 'notice', dataset: { tone: level }, role: 'status' }, icon('alert'),
+      h('p', {}, level === 'critical'
+        ? `Armazenamento em ${Math.round(ratio * 100)}%: novos envios podem ser bloqueados. Exclua entregas expiradas ou arquivos antigos.`
+        : `Armazenamento em ${Math.round(ratio * 100)}% da cota (${formatBytes(quota - used - reserved)} livres).`)));
+  }
+  const activeUploads = [...uploads.values()].flat().filter(i => i.upload && ['uploading', 'checking', 'completing', 'offline'].includes(i.upload.state));
+  if (activeUploads.length) {
+    const total = activeUploads.reduce((s, i) => s + i.file.size, 0);
+    const done = activeUploads.reduce((s, i) => s + i.upload.uploadedBytes, 0);
+    $('#rail-storage').append(h('p', { class: 'rail-uploads' }, h('span', { class: 'spinner spinner-sm', 'aria-hidden': 'true' }),
+      `${plural(activeUploads.length, 'envio', 'envios')} · ${Math.floor((done / total) * 100)}%`));
+  }
+}
+
+/* ======================= Roteamento ======================= */
+
+const ROUTES = [
+  [/^#?\/?(visao-geral)?$/, () => showOverview()],
+  [/^#\/entregas$/, () => showEvents()],
+  [/^#\/entregas\/([^/]+)$/, m => showEvent(decodeURIComponent(m[1]))],
+  [/^#\/atividade$/, () => showActivity()]
+];
+
+function route() {
+  if (document.body.dataset.gate !== 'open') return;
+  const hash = location.hash || '#/visao-geral';
+  for (const [pattern, handler] of ROUTES) {
+    const match = hash.match(pattern);
+    if (match) return handler(match);
+  }
+  showOverview();
+}
+
+function activate(view, { kicker, title, nav }) {
+  for (const el of $$('.view')) el.hidden = el.id !== 'view-' + view;
+  $('#view-kicker').textContent = kicker;
+  $('#view-title').textContent = title;
+  $$('.rail-nav a').forEach(a => { if (a.dataset.route === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.title = title + ' · Entregas · Stoski Films';
+}
+
+function loading(container, label = 'Carregando…') {
+  setChildren(container, h('div', { class: 'loading-row', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), label));
+}
+
+function failure(container, error, retry) {
+  setChildren(container, h('div', { class: 'empty', role: 'alert' }, icon('alert', 'icon icon-lg'),
+    h('p', {}, errorText(error)),
+    retry ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: retry }, icon('refresh'), 'Tentar novamente') : null));
+}
+
+/* ======================= Visão geral ======================= */
+
+async function showOverview() {
+  activate('overview', { kicker: 'Entregas privadas', title: 'Visão geral', nav: 'overview' });
+  const view = $('#view-overview');
+  loading(view);
+  try {
+    await Promise.all([loadEvents(true), refreshStorage()]);
+  } catch (error) { return failure(view, error, showOverview); }
+
+  const events = state.events;
+  const active = events.filter(ev => eventStatus(ev).key !== 'expired');
+  const expiring = events.filter(ev => eventStatus(ev).key === 'expiring').sort((a, b) => parseDate(a.expires_at) - parseDate(b.expires_at));
+  const files = events.reduce((s, ev) => s + (Number(ev.file_count) || 0), 0);
+  const links = events.reduce((s, ev) => s + (Number(ev.active_links) || 0), 0);
+  const { quota, used, reserved, ratio, level } = storageNumbers();
+
+  const storagePanel = h('section', { class: 'panel storage-panel', 'aria-labelledby': 'storage-h' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'storage-h' }, 'Armazenamento'), h('span', { class: 'pill', dataset: { tone: level === 'ok' ? 'active' : level === 'warn' ? 'expiring' : 'expired' } }, quota ? Math.round(ratio * 100) + '%' : '—')),
+    h('p', { class: 'storage-big' }, h('strong', {}, formatBytes(used + reserved)), quota ? h('span', {}, ' de ' + formatBytes(quota, 0)) : null),
+    meter(ratio, level),
+    h('dl', { class: 'storage-legend' },
+      h('div', {}, h('dt', {}, 'Arquivos concluídos'), h('dd', {}, formatBytes(used))),
+      h('div', {}, h('dt', {}, 'Envios em andamento'), h('dd', {}, formatBytes(reserved))),
+      h('div', {}, h('dt', {}, 'Livre'), h('dd', {}, quota ? formatBytes(Math.max(quota - used - reserved, 0)) : '—'))),
+    h('p', { class: 'panel-note' }, 'Arquivos de entregas expiradas são excluídos automaticamente pelo servidor.'));
+
+  const stats = h('div', { class: 'stats' },
+    stat('Entregas ativas', active.length),
+    stat('Expiram em 7 dias', expiring.length, expiring.length ? 'warn' : ''),
+    stat('Arquivos guardados', files),
+    stat('Links ativos', links));
+
+  const expiringPanel = h('section', { class: 'panel', 'aria-labelledby': 'exp-h' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'exp-h' }, 'Expirando em breve')),
+    expiring.length
+      ? h('ul', { class: 'mini-list' }, expiring.slice(0, 6).map(ev => h('li', {},
+        h('a', { href: '#/entregas/' + encodeURIComponent(ev.id) }, h('strong', {}, ev.client_name || ev.title), h('span', {}, formatDate(ev.expires_at))),
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => extendEvent(ev, 30) }, '+30 dias'))))
+      : h('p', { class: 'panel-note' }, 'Nenhuma entrega expira nos próximos 7 dias.'));
+
+  const recent = h('section', { class: 'panel', 'aria-labelledby': 'rec-h' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'rec-h' }, 'Entregas recentes'), h('a', { class: 'text-link', href: '#/entregas' }, 'Ver todas')),
+    events.length
+      ? h('ul', { class: 'mini-list' }, events.slice(0, 5).map(ev => h('li', {},
+        h('a', { href: '#/entregas/' + encodeURIComponent(ev.id) }, h('strong', {}, ev.client_name || ev.title), h('span', {}, ev.title)), statusPill(ev))))
+      : emptyEvents());
+
+  setChildren(view, stats, h('div', { class: 'overview-grid' }, storagePanel, expiringPanel), recent);
+}
+
+function stat(label, value, tone = '') {
+  return h('div', { class: 'stat', dataset: { tone } }, h('span', {}, label), h('strong', {}, String(value)));
+}
+
+function emptyEvents() {
+  return h('div', { class: 'empty' }, icon('film', 'icon icon-lg'),
+    h('p', {}, 'Nenhuma entrega cadastrada ainda.'),
+    h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => openEventDialog() }, icon('plus'), 'Criar a primeira entrega'));
+}
+
+/* ======================= Lista de entregas ======================= */
+
+async function showEvents() {
+  activate('events', { kicker: 'Entregas privadas', title: 'Entregas', nav: 'events' });
+  const list = $('#event-list');
+  if (!state.eventsLoaded) loading(list);
+  try { await loadEvents(true); } catch (error) { return failure(list, error, showEvents); }
+  renderEventList();
+}
+
+function renderEventList() {
+  const list = $('#event-list');
+  const q = state.query.trim().toLowerCase();
+  const filtered = state.events.filter(ev => {
+    const key = eventStatus(ev).key;
+    if (state.filter === 'active' && !(key === 'active' || key === 'expiring')) return false;
+    if (state.filter !== 'all' && state.filter !== 'active' && key !== state.filter) return false;
+    if (!q) return true;
+    return [ev.client_name, ev.title, ev.location, ev.client_email].some(v => String(v || '').toLowerCase().includes(q));
+  });
+  if (!state.events.length) return setChildren(list, emptyEvents());
+  if (!filtered.length) return setChildren(list, h('div', { class: 'empty' }, h('p', {}, 'Nenhuma entrega corresponde à busca.')));
+  setChildren(list, filtered.map(ev => h('a', { class: 'event-row', href: '#/entregas/' + encodeURIComponent(ev.id) },
+    h('div', { class: 'event-row-main' },
+      h('strong', {}, ev.client_name || ev.title),
+      h('span', {}, [ev.title, ev.event_date ? formatDate(ev.event_date, { day: '2-digit', month: 'short', year: 'numeric' }) : '', ev.location].filter(Boolean).join(' · '))),
+    h('div', { class: 'event-row-meta' },
+      h('span', {}, plural(Number(ev.file_count) || 0, 'arquivo', 'arquivos')),
+      h('span', {}, formatBytes(Number(ev.total_bytes) || 0))),
+    h('div', { class: 'event-row-exp' }, h('span', {}, 'Até ' + formatDate(ev.expires_at, { day: '2-digit', month: 'short', year: 'numeric' })), statusPill(ev)))));
+  announce(plural(filtered.length, 'entrega encontrada', 'entregas encontradas'));
+}
+
+/* ======================= Entrega: criar/editar ======================= */
+
+function openEventDialog(ev = null) {
+  state.editing = ev;
+  const form = $('#event-form');
+  form.reset();
+  $$('[data-error-for]', form).forEach(el => { el.textContent = ''; });
+  $$('[aria-invalid]', form).forEach(el => el.removeAttribute('aria-invalid'));
+  $('#event-form-error').textContent = '';
+  $('#event-dialog-title').textContent = ev ? 'Editar entrega' : 'Nova entrega';
+  $('#event-submit').textContent = ev ? 'Salvar alterações' : 'Criar entrega';
+  if (ev) {
+    form.client_name.value = ev.client_name || '';
+    form.title.value = ev.title || '';
+    form.client_email.value = ev.client_email || '';
+    form.client_phone.value = ev.client_phone || '';
+    form.event_date.value = ev.event_date ? String(ev.event_date).slice(0, 10) : '';
+    form.location.value = ev.location || '';
+    form.message.value = ev.message || '';
+    form.expires_at.value = toDateInput(ev.expires_at);
+  } else {
+    form.expires_at.value = toDateInput(new Date(Date.now() + 90 * 86400000).toISOString());
+  }
+  $('#event-dialog').showModal();
+  form.client_name.focus();
+}
+
+async function submitEvent(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const errors = {};
+  if (!data.client_name.trim()) errors.client_name = 'Informe o nome do cliente.';
+  if (!data.title.trim()) errors.title = 'Informe um título para a entrega.';
+  if (data.client_email && !form.client_email.checkValidity()) errors.client_email = 'E-mail inválido.';
+  const expires = endOfDayIso(data.expires_at);
+  if (!expires) errors.expires_at = 'Informe a data de validade.';
+  else if (!state.editing && parseDate(expires) < Date.now()) errors.expires_at = 'A validade precisa ser uma data futura.';
+  if (showFieldErrors(form, errors)) return;
+
+  const body = {
+    client_name: data.client_name.trim(), title: data.title.trim(),
+    client_email: data.client_email.trim() || null, client_phone: data.client_phone.trim() || null,
+    event_date: data.event_date || null, location: data.location.trim() || null,
+    message: data.message.trim() || null, expires_at: expires
+  };
+  const button = $('#event-submit');
+  button.disabled = true; button.dataset.loading = 'true';
+  try {
+    let saved;
+    if (state.editing) {
+      const changes = {};
+      for (const [key, value] of Object.entries(body)) {
+        const before = key === 'event_date' ? (state.editing[key] ? String(state.editing[key]).slice(0, 10) : null) : (state.editing[key] ?? null);
+        if (key === 'expires_at' ? toDateInput(before) !== data.expires_at : before !== value) changes[key] = value;
+      }
+      saved = Object.keys(changes).length ? await api.patch('/admin/events/' + encodeURIComponent(state.editing.id), changes) : state.editing;
+    } else {
+      saved = await api.post('/admin/events', body);
+    }
+    upsertEvent(saved);
+    $('#event-dialog').close();
+    toast(state.editing ? 'Entrega atualizada.' : 'Entrega criada. Agora envie os filmes.', 'success');
+    if (!state.editing) location.hash = '#/entregas/' + encodeURIComponent(saved.id);
+    else route();
+  } catch (error) {
+    if (!showFieldErrors(form, error.details?.fields || {})) $('#event-form-error').textContent = errorText(error);
+  } finally {
+    button.disabled = false; delete button.dataset.loading;
+  }
+}
+
+function showFieldErrors(form, errors) {
+  let first = null;
+  $$('[data-error-for]', form).forEach(el => {
+    const name = el.dataset.errorFor;
+    const input = form.elements[name];
+    el.textContent = errors[name] || '';
+    if (input) input.toggleAttribute('aria-invalid', !!errors[name]);
+    if (errors[name] && !first) first = input;
+  });
+  if (first) { first.setAttribute('aria-invalid', 'true'); first.focus(); }
+  return !!first;
+}
+
+async function extendEvent(ev, days) {
+  const expires_at = addDaysIso(ev.expires_at, days);
+  try {
+    const saved = await api.patch('/admin/events/' + encodeURIComponent(ev.id), { expires_at });
+    upsertEvent({ ...saved, expires_at: saved?.expires_at || expires_at });
+    toast(`Acesso prorrogado até ${formatDate(expires_at)}.`, 'success');
+    route();
+  } catch (error) { toast(errorText(error), 'error'); }
+}
+
+async function setEventExpiry(ev, dateInput) {
+  const expires_at = endOfDayIso(dateInput);
+  if (!expires_at) return toast('Escolha uma data válida.', 'error');
+  if (parseDate(expires_at) < parseDate(ev.expires_at)) {
+    const ok = await confirmAction({ title: 'Reduzir a validade?', text: `O acesso do cliente terminará em ${formatDate(expires_at)}. Se a data já passou, ele perde o acesso imediatamente.`, ok: 'Reduzir validade' });
+    if (!ok) return;
+  }
+  try {
+    const saved = await api.patch('/admin/events/' + encodeURIComponent(ev.id), { expires_at });
+    upsertEvent({ ...saved, expires_at: saved?.expires_at || expires_at });
+    toast('Validade atualizada.', 'success');
+    route();
+  } catch (error) { toast(errorText(error), 'error'); }
+}
+
+async function deleteEvent(ev) {
+  const ok = await confirmAction({
+    title: 'Excluir esta entrega?',
+    text: `Todos os filmes de "${ev.client_name || ev.title}" serão apagados do armazenamento e todos os links deixarão de funcionar. Esta ação não pode ser desfeita.`,
+    ok: 'Excluir definitivamente', typed: 'EXCLUIR'
+  });
+  if (!ok) return;
+  try {
+    await api.del('/admin/events/' + encodeURIComponent(ev.id));
+    state.events = state.events.filter(item => item.id !== ev.id);
+    for (const item of uploads.get(String(ev.id)) || []) item.upload?.cancel();
+    uploads.delete(String(ev.id));
+    toast('Entrega excluída.', 'success');
+    refreshStorage();
+    location.hash = '#/entregas';
+  } catch (error) { toast(errorText(error), 'error'); }
+}
+
+/* ======================= Detalhe da entrega ======================= */
+
+async function showEvent(id) {
+  const view = $('#view-event');
+  activate('event', { kicker: 'Entrega', title: 'Carregando…', nav: 'events' });
+  loading(view);
+  try { await loadEvents(); } catch (error) { return failure(view, error, () => showEvent(id)); }
+  const ev = findEvent(id);
+  if (!ev) {
+    activate('event', { kicker: 'Entrega', title: 'Entrega não encontrada', nav: 'events' });
+    return setChildren(view, h('div', { class: 'empty' }, h('p', {}, 'Esta entrega não existe ou foi excluída.'), h('a', { class: 'btn btn-ghost btn-small', href: '#/entregas' }, 'Voltar às entregas')));
+  }
+  activate('event', { kicker: eventStatus(ev).label, title: ev.client_name || ev.title, nav: 'events' });
+
+  const filesBox = h('div', { class: 'files-box' });
+  const linksBox = h('div', { class: 'links-box' });
+  const activityBox = h('div');
+  setChildren(view,
+    h('a', { class: 'back-link', href: '#/entregas' }, '← Todas as entregas'),
+    eventSummary(ev),
+    h('div', { class: 'detail-grid' },
+      h('div', { class: 'detail-main' },
+        panel('Filmes e arquivos', 'files-h', filesBox, uploadZone(ev)),
+        panel('Links privados', 'links-h', linksBox, null, h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => openLinkDialog(ev) }, icon('link'), 'Criar link'))),
+      h('div', { class: 'detail-side' },
+        expiryPanel(ev),
+        panel('Atividade', 'act-h', activityBox),
+        dangerPanel(ev))));
+
+  renderLinks(ev, linksBox);
+  renderActivity(activityBox, ev.id, 8);
+  await loadFiles(ev, filesBox);
+}
+
+function panel(title, id, body, footer = null, action = null) {
+  return h('section', { class: 'panel', 'aria-labelledby': id },
+    h('div', { class: 'panel-head' }, h('h2', { id }, title), action), body, footer);
+}
+
+function eventSummary(ev) {
+  const items = [
+    ['Evento', ev.title],
+    ['Data', ev.event_date ? formatDate(ev.event_date) : '—'],
+    ['Local', ev.location || '—'],
+    ['Contato', [ev.client_email, ev.client_phone].filter(Boolean).join(' · ') || '—']
+  ];
+  return h('div', { class: 'summary' },
+    h('dl', { class: 'summary-list' }, items.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
+    h('div', { class: 'summary-actions' },
+      statusPill(ev),
+      h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => openEventDialog(ev) }, 'Editar dados')));
+}
+
+function expiryPanel(ev) {
+  const days = daysUntil(ev.expires_at);
+  const input = h('input', { class: 'input', type: 'date', value: toDateInput(ev.expires_at), 'aria-label': 'Nova data de validade' });
+  return panel('Validade do acesso', 'exp-panel-h', h('div', { class: 'expiry' },
+    h('p', { class: 'expiry-date' }, formatDate(ev.expires_at)),
+    h('p', { class: 'panel-note' }, days === null ? '' : days > 0 ? `${plural(days, 'dia restante', 'dias restantes')}. Depois disso, os links param de funcionar e os arquivos são apagados.` : 'Acesso encerrado. Os arquivos serão apagados pela rotina automática.'),
+    h('div', { class: 'chips' }, [30, 60, 90].map(d => h('button', { class: 'chip', type: 'button', onclick: () => extendEvent(ev, d) }, `+${d} dias`))),
+    h('div', { class: 'inline-form' }, input, h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => setEventExpiry(ev, input.value) }, 'Definir data'))));
+}
+
+function dangerPanel(ev) {
+  return h('section', { class: 'panel panel-danger', 'aria-labelledby': 'danger-h' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'danger-h' }, 'Zona de exclusão')),
+    h('p', { class: 'panel-note' }, 'Apaga todos os arquivos desta entrega e encerra todos os links imediatamente.'),
+    h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: () => deleteEvent(ev) }, icon('trash'), 'Excluir entrega'));
+}
+
+/* ---------- Arquivos ---------- */
+
+async function loadFiles(ev, box) {
+  loading(box, 'Carregando arquivos…');
+  try {
+    const data = await api.get('/admin/events/' + encodeURIComponent(ev.id) + '/files');
+    state.files.set(String(ev.id), Array.isArray(data) ? data : (data?.files || []));
+  } catch (error) { return failure(box, error, () => loadFiles(ev, box)); }
+  renderFiles(ev, box);
+}
+
+function groupFilms(files) {
+  const groups = new Map();
+  for (const file of files) {
+    const key = String(file.film_id ?? file.title ?? file.id);
+    if (!groups.has(key)) groups.set(key, { key, filmId: file.film_id ?? null, title: file.title || file.filename, files: [] });
+    groups.get(key).files.push(file);
+  }
+  return [...groups.values()];
+}
+
+function renderFiles(ev, box) {
+  const files = (state.files.get(String(ev.id)) || []).filter(f => f.status !== 'deleted');
+  if (!files.length) return setChildren(box, h('div', { class: 'empty empty-compact' }, icon('film', 'icon icon-lg'), h('p', {}, 'Nenhum arquivo enviado. Arraste os filmes para a área abaixo.')));
+  const films = groupFilms(files);
+  setChildren(box, h('ul', { class: 'film-list' }, films.map(film => {
+    const hasWeb = film.files.some(f => f.kind === 'web' && f.status !== 'failed');
+    const hasOriginal = film.files.some(f => f.kind !== 'web' && f.status !== 'failed');
+    const warnings = [];
+    if (!hasWeb) warnings.push('Sem versão web: o cliente não poderá assistir no site.');
+    if (!hasOriginal) warnings.push('Sem original: o cliente não terá o arquivo em qualidade máxima.');
+    return h('li', { class: 'film' },
+      h('div', { class: 'film-head' }, h('h3', {}, film.title), film.files[0]?.duration_seconds ? h('span', {}, formatDuration(film.files[0].duration_seconds)) : null),
+      h('ul', { class: 'file-rows' }, film.files.map(file => h('li', { class: 'file-row' },
+        h('span', { class: 'badge', dataset: { kind: file.kind === 'web' ? 'web' : 'original' } }, file.kind === 'web' ? 'Versão web' : 'Original'),
+        h('span', { class: 'file-name', title: file.filename }, file.filename || '—'),
+        h('span', { class: 'file-size' }, formatBytes(file.size_bytes)),
+        h('span', { class: 'file-status', dataset: { status: file.status || 'ready' } }, ({ ready: 'Pronto', uploading: 'Enviando', processing: 'Processando', failed: 'Falhou' })[file.status || 'ready'] || file.status),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Excluir ${file.filename || 'arquivo'}`, onclick: () => deleteFile(ev, file, box) }, icon('trash'))))),
+      warnings.length ? h('ul', { class: 'film-warnings' }, warnings.map(w => h('li', {}, icon('alert'), w))) : null);
+  })));
+}
+
+async function deleteFile(ev, file, box) {
+  const ok = await confirmAction({ title: 'Excluir arquivo?', text: `"${file.filename}" (${formatBytes(file.size_bytes)}) será apagado do armazenamento. O cliente deixará de vê-lo imediatamente.`, ok: 'Excluir arquivo' });
+  if (!ok) return;
+  try {
+    await api.del('/admin/files/' + encodeURIComponent(file.id));
+    state.files.set(String(ev.id), (state.files.get(String(ev.id)) || []).filter(f => f.id !== file.id));
+    renderFiles(ev, box);
+    toast('Arquivo excluído.', 'success');
+    refreshStorage();
+  } catch (error) { toast(errorText(error), 'error'); }
+}
+
+/* ---------- Upload ---------- */
+
+function uploadZone(ev) {
+  const eventId = String(ev.id);
+  const queue = h('ul', { class: 'upload-queue', 'aria-label': 'Envios' });
+  const input = h('input', { type: 'file', multiple: true, accept: [...new Set([...ALLOWED.original, ...ALLOWED.web])].map(e => '.' + e).join(',') + ',video/*', class: 'sr-only', id: 'file-input-' + eventId, tabindex: '-1' });
+  const zone = h('div', { class: 'dropzone' },
+    icon('upload', 'icon icon-lg'),
+    h('p', {}, h('strong', {}, 'Arraste os filmes aqui'), ' ou ', h('button', { type: 'button', class: 'link-btn', onclick: () => input.click() }, 'selecione no computador')),
+    h('p', { class: 'dropzone-help' }, 'Originais (.mp4, .mov, .mxf) e versões web (.mp4 H.264), até 50 GB por arquivo. O envio continua se a conexão cair.'),
+    input);
+  input.addEventListener('change', () => { addFiles(ev, [...input.files], queue); input.value = ''; });
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.dataset.over = 'true'; });
+  zone.addEventListener('dragleave', () => { delete zone.dataset.over; });
+  zone.addEventListener('drop', e => { e.preventDefault(); delete zone.dataset.over; addFiles(ev, [...(e.dataTransfer?.files || [])], queue); });
+
+  const wrap = h('div', { class: 'upload-area' }, zone, queue);
+  renderPending(ev, wrap, queue);
+  for (const item of uploads.get(eventId) || []) queue.append(renderUploadItem(ev, item, queue));
+  return wrap;
+}
+
+function renderPending(ev, wrap, queue) {
+  const active = new Set((uploads.get(String(ev.id)) || []).map(i => i.upload?.uploadId).filter(Boolean));
+  const pending = pendingStore.forEvent(ev.id).filter(p => !active.has(p.uploadId));
+  if (!pending.length) return;
+  const list = h('ul', { class: 'pending-list' });
+  for (const entry of pending) {
+    const picker = h('input', { type: 'file', class: 'sr-only', tabindex: '-1' });
+    const li = h('li', { class: 'pending' },
+      h('div', {}, h('strong', {}, 'Envio interrompido: ' + entry.name), h('span', {}, `${formatBytes(entry.size)} · ${entry.kind === 'web' ? 'Versão web' : 'Original'} · selecione o mesmo arquivo para continuar de onde parou.`)),
+      h('div', { class: 'pending-actions' },
+        h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => picker.click() }, icon('resume'), 'Retomar'),
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: async () => {
+          if (!await confirmAction({ title: 'Descartar envio interrompido?', text: `As partes já enviadas de "${entry.name}" serão apagadas.`, ok: 'Descartar' })) return;
+          try { await api.post('/admin/uploads/' + encodeURIComponent(entry.uploadId) + '/abort', {}); } catch (_) {}
+          pendingStore.remove(entry.uploadId); li.remove();
+        } }, 'Descartar')),
+      picker);
+    picker.addEventListener('change', () => {
+      const file = picker.files[0];
+      picker.value = '';
+      if (!file) return;
+      if (fingerprint(file) !== entry.fingerprint) return toast('Este não é o mesmo arquivo (nome, tamanho ou data diferentes).', 'error');
+      li.remove();
+      const item = { id: ++uploadSeq, file, kind: entry.kind, title: entry.title, filmId: entry.filmId, resume: entry, warnings: [], errors: [] };
+      pushUpload(ev, item);
+      queue.append(renderUploadItem(ev, item, queue));
+      startUpload(ev, item);
+    });
+    list.append(li);
+  }
+  wrap.insertBefore(list, queue);
+}
+
+function pushUpload(ev, item) {
+  const id = String(ev.id);
+  if (!uploads.has(id)) uploads.set(id, []);
+  uploads.get(id).push(item);
+}
+
+function filmOptions(ev) {
+  const films = groupFilms(state.files.get(String(ev.id)) || []);
+  return films;
+}
+
+function addFiles(ev, files, queue) {
+  for (const file of files) {
+    const kind = suggestKind(file);
+    const item = { id: ++uploadSeq, file, kind, title: suggestTitle(file.name), filmId: null, warnings: [], errors: [] };
+    pushUpload(ev, item);
+    queue.append(renderUploadItem(ev, item, queue));
+  }
+}
+
+function validateItem(ev, item) {
+  const result = validateUpload(item.file, item.kind, state.storage, localReservedBytes());
+  item.errors = result.errors;
+  item.warnings = result.warnings;
+  if (!item.title.trim()) item.errors.push('Informe o nome do filme.');
+  return item.errors.length === 0;
+}
+
+function renderUploadItem(ev, item, queue) {
+  const li = h('li', { class: 'upload', dataset: { id: item.id } });
+  item.el = li;
+  if (!item.upload) renderUploadConfig(ev, item, queue);
+  else renderUploadProgress(ev, item, item.upload.snapshot());
+  return li;
+}
+
+function renderUploadConfig(ev, item, queue) {
+  const li = item.el;
+  const idBase = 'up-' + item.id;
+  const films = filmOptions(ev);
+  const titleInput = h('input', { class: 'input', id: idBase + '-title', value: item.title, maxlength: 120 });
+  const kindSelect = h('select', { class: 'input', id: idBase + '-kind' },
+    h('option', { value: 'original', selected: item.kind === 'original' }, 'Original (download)'),
+    h('option', { value: 'web', selected: item.kind === 'web' }, 'Versão web (assistir no site)'));
+  const filmSelect = films.length ? h('select', { class: 'input', id: idBase + '-film' },
+    h('option', { value: '' }, 'Novo filme'),
+    films.map(f => h('option', { value: f.key, selected: item.filmKey === f.key }, f.title))) : null;
+  const messages = h('div', { class: 'upload-messages' });
+  const startBtn = h('button', { class: 'btn btn-gold btn-small', type: 'button' }, icon('upload'), 'Enviar');
+
+  const refresh = () => {
+    item.title = titleInput.value;
+    item.kind = kindSelect.value;
+    const ok = validateItem(ev, item);
+    setChildren(messages,
+      item.errors.map(m => h('p', { class: 'msg msg-error' }, icon('alert'), m)),
+      item.warnings.map(m => h('p', { class: 'msg msg-warn' }, icon('alert'), m)));
+    startBtn.disabled = !ok;
+  };
+  titleInput.addEventListener('input', refresh);
+  kindSelect.addEventListener('change', refresh);
+  filmSelect?.addEventListener('change', () => {
+    const film = films.find(f => f.key === filmSelect.value);
+    item.filmKey = filmSelect.value || null;
+    item.filmId = film?.filmId ?? null;
+    if (film) { titleInput.value = film.title; }
+    titleInput.disabled = !!film;
+    refresh();
+  });
+  startBtn.addEventListener('click', () => { refresh(); if (!startBtn.disabled) startUpload(ev, item); });
+
+  setChildren(li,
+    h('div', { class: 'upload-head' },
+      h('div', { class: 'upload-file' }, h('strong', {}, item.file.name), h('span', {}, formatBytes(item.file.size))),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remover da fila', onclick: () => { removeItem(ev, item); li.remove(); } }, icon('close'))),
+    h('div', { class: 'upload-config' },
+      filmSelect ? h('div', { class: 'field' }, h('label', { for: idBase + '-film' }, 'Filme'), filmSelect) : null,
+      h('div', { class: 'field' }, h('label', { for: idBase + '-title' }, 'Nome do filme'), titleInput),
+      h('div', { class: 'field' }, h('label', { for: idBase + '-kind' }, 'Tipo de arquivo'), kindSelect)),
+    messages,
+    h('div', { class: 'upload-actions' }, startBtn));
+  refresh();
+}
+
+function removeItem(ev, item) {
+  const list = uploads.get(String(ev.id)) || [];
+  uploads.set(String(ev.id), list.filter(i => i !== item));
+}
+
+function startUpload(ev, item) {
+  const upload = new MultipartUpload({ api, file: item.file, eventId: ev.id, kind: item.kind, title: item.title.trim(), filmId: item.filmId, resume: item.resume || null, putPart });
+  item.upload = upload;
+  upload.addEventListener('change', e => {
+    renderUploadProgress(ev, item, e.detail);
+    renderStorageWidgets();
+    updateWakeLock();
+    if (e.detail.state === 'completed') onUploadCompleted(ev, item, e.detail.result);
+  });
+  renderUploadProgress(ev, item, upload.snapshot());
+  upload.start();
+}
+
+const STATE_LABEL = {
+  idle: 'Na fila', checking: 'Preparando envio…', uploading: 'Enviando', paused: 'Pausado', offline: 'Sem conexão — retoma sozinho quando a internet voltar',
+  completing: 'Finalizando…', completed: 'Concluído', canceled: 'Cancelado', error: 'Interrompido'
+};
+
+function renderUploadProgress(ev, item, snap) {
+  const li = item.el;
+  if (!li) return;
+  li.dataset.state = snap.state;
+  const pct = Math.floor(snap.ratio * 100);
+  const bar = h('span');
+  bar.style.width = (snap.ratio * 100).toFixed(2) + '%';
+  const progress = h('div', { class: 'meter meter-upload', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-valuetext': `${pct}% · ${formatBytes(snap.bytes)} de ${formatBytes(snap.total)}`, 'aria-label': 'Progresso de ' + item.file.name }, bar);
+  const details = [
+    `${formatBytes(snap.bytes)} de ${formatBytes(snap.total)}`,
+    snap.state === 'uploading' && snap.speed ? formatSpeed(snap.speed) : '',
+    snap.state === 'uploading' && Number.isFinite(snap.eta) ? 'faltam ' + formatEta(snap.eta) : '',
+    snap.partCount ? `partes ${snap.partsDone}/${snap.partCount}` : ''
+  ].filter(Boolean).join(' · ');
+
+  const actions = [];
+  const u = item.upload;
+  if (['uploading', 'offline'].includes(snap.state)) actions.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => u.pause() }, icon('pause'), 'Pausar'));
+  if (['paused', 'error'].includes(snap.state)) actions.push(h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => u.resume() }, icon('resume'), 'Retomar'));
+  if (!['completed', 'canceled', 'completing'].includes(snap.state)) {
+    actions.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: async () => {
+      const ok = await confirmAction({ title: 'Cancelar envio?', text: `As partes já enviadas de "${item.file.name}" serão descartadas. Será preciso começar do zero.`, ok: 'Cancelar envio' });
+      if (ok) { await u.cancel(); removeItem(ev, item); setTimeout(() => li.remove(), 600); }
+    } }, 'Cancelar'));
+  }
+
+  setChildren(li,
+    h('div', { class: 'upload-head' },
+      h('div', { class: 'upload-file' }, h('strong', {}, item.title || item.file.name), h('span', {}, `${item.kind === 'web' ? 'Versão web' : 'Original'} · ${item.file.name}`)),
+      h('span', { class: 'upload-pct', 'aria-hidden': 'true' }, snap.state === 'completed' ? icon('check') : pct + '%')),
+    progress,
+    h('p', { class: 'upload-detail' }, h('span', { class: 'upload-state' }, STATE_LABEL[snap.state] || snap.state), details ? ' · ' + details : ''),
+    snap.state === 'error' ? h('p', { class: 'msg msg-error', role: 'alert' }, icon('alert'), UPLOAD_ERRORS[snap.error] || errorText({ code: snap.error })) : null,
+    actions.length ? h('div', { class: 'upload-actions' }, actions) : null);
+}
+
+function onUploadCompleted(ev, item, result) {
+  announce(`Envio de ${item.file.name} concluído.`);
+  toast(`"${item.title}" enviado com sucesso.`, 'success');
+  if (result && typeof result === 'object' && result.id) {
+    const list = state.files.get(String(ev.id)) || [];
+    state.files.set(String(ev.id), [...list.filter(f => f.id !== result.id), result]);
+  }
+  const box = document.querySelector('#view-event:not([hidden]) .files-box');
+  if (box && location.hash === '#/entregas/' + encodeURIComponent(ev.id)) loadFiles(ev, box);
+  refreshStorage();
+  setTimeout(() => { removeItem(ev, item); item.el?.remove(); }, 5000);
+}
+
+async function updateWakeLock() {
+  const busy = [...uploads.values()].flat().some(i => i.upload?.state === 'uploading');
+  try {
+    if (busy && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!busy && wakeLock) {
+      await wakeLock.release(); wakeLock = null;
+    }
+  } catch (_) { wakeLock = null; }
+}
+
+/* ---------- Links ---------- */
+
+async function renderLinks(ev, box) {
+  const eventId = String(ev.id);
+  if (FEATURES.eventLinksList) {
+    loading(box, 'Carregando links…');
+    try {
+      const data = await api.get('/admin/events/' + encodeURIComponent(ev.id) + '/links');
+      state.links.set(eventId, Array.isArray(data) ? data : (data?.links || []));
+    } catch (error) { return failure(box, error, () => renderLinks(ev, box)); }
+  }
+  const links = state.links.get(eventId) || [];
+  const note = FEATURES.eventLinksList ? null : h('p', { class: 'panel-note' },
+    (Number(ev.active_links) ? plural(Number(ev.active_links), 'link ativo', 'links ativos') + ' nesta entrega. ' : '') +
+    'Abaixo aparecem os links criados nesta sessão do painel.');
+  if (!links.length) {
+    return setChildren(box, note, h('div', { class: 'empty empty-compact' }, icon('link', 'icon icon-lg'), h('p', {}, 'Crie um link privado para enviar ao cliente. Recomendamos exigir PIN.')));
+  }
+  setChildren(box, note, h('ul', { class: 'link-list' }, links.map(link => {
+    const revoked = !!link.revoked_at;
+    const expired = !revoked && link.expires_at && parseDate(link.expires_at) < Date.now();
+    const tone = revoked ? 'expired' : expired ? 'expiring' : 'active';
+    return h('li', { class: 'link-row', dataset: { status: tone } },
+      h('div', { class: 'link-main' },
+        h('strong', {}, link.label || 'Link privado'),
+        h('span', {}, [
+          'Criado ' + formatDateTime(link.created_at),
+          'válido até ' + formatDate(link.expires_at, { day: '2-digit', month: 'short', year: 'numeric' }),
+          link.require_pin ? 'com PIN' : 'sem PIN',
+          link.last_access_at ? 'último acesso ' + formatDateTime(link.last_access_at) : 'nunca acessado'
+        ].join(' · '))),
+      h('span', { class: 'pill', dataset: { tone } }, revoked ? 'Revogado' : expired ? 'Expirado' : 'Ativo'),
+      revoked ? null : h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: () => revokeLink(ev, link, box) }, 'Revogar'));
+  })));
+}
+
+function openLinkDialog(ev) {
+  state.editing = ev;
+  const form = $('#link-form');
+  form.reset();
+  $('#link-form-error').textContent = '';
+  form.expires_at.value = toDateInput(ev.expires_at);
+  form.expires_at.max = toDateInput(ev.expires_at);
+  $('#ln-expires-help').textContent = 'No máximo até a validade da entrega (' + formatDate(ev.expires_at) + ').';
+  $('#ln-pin-field').hidden = !form.require_pin.checked;
+  $('#link-dialog').showModal();
+  form.label.focus();
+}
+
+async function submitLink(e) {
+  e.preventDefault();
+  const form = e.target;
+  const ev = state.editing;
+  const expires = endOfDayIso(form.expires_at.value);
+  const pin = form.pin.value.trim();
+  const errors = {};
+  if (form.require_pin.checked && pin && !/^\d{4,8}$/.test(pin)) errors.pin = 'O PIN deve ter de 4 a 8 números.';
+  if (showFieldErrors(form, errors)) return;
+  if (!expires || parseDate(expires) < Date.now()) { $('#link-form-error').textContent = 'Escolha uma validade futura.'; return; }
+  const body = { label: form.label.value.trim() || null, expires_at: expires, require_pin: form.require_pin.checked };
+  if (form.require_pin.checked && pin) body.pin = pin;
+  const button = $('#link-submit');
+  button.disabled = true; button.dataset.loading = 'true';
+  try {
+    const link = await api.post('/admin/events/' + encodeURIComponent(ev.id) + '/links', body);
+    const url = link.url || (link.token ? location.origin + '/delivery/#t=' + encodeURIComponent(link.token) : '');
+    const stored = { ...link, label: link.label ?? body.label, expires_at: link.expires_at || expires, require_pin: link.require_pin ?? body.require_pin, created_at: link.created_at || new Date().toISOString() };
+    delete stored.token; delete stored.url; delete stored.pin;
+    const list = state.links.get(String(ev.id)) || [];
+    state.links.set(String(ev.id), [stored, ...list]);
+    upsertEvent({ ...ev, active_links: (Number(ev.active_links) || 0) + 1 });
+    $('#link-dialog').close();
+    showLinkResult(ev, url, link.pin || (body.require_pin ? pin : ''));
+    const box = document.querySelector('#view-event:not([hidden]) .links-box');
+    if (box) renderLinks(ev, box);
+  } catch (error) {
+    if (!showFieldErrors(form, error.details?.fields || {})) $('#link-form-error').textContent = errorText(error);
+  } finally {
+    button.disabled = false; delete button.dataset.loading;
+  }
+}
+
+function showLinkResult(ev, url, pin) {
+  $('#lr-url').value = url || 'O servidor não retornou o endereço do link.';
+  $('#lr-pin').value = pin || '';
+  $('#lr-pin-field').hidden = !pin;
+  const wa = $('#lr-whatsapp');
+  const phone = phoneToWhatsApp(ev.client_phone);
+  const text = `Olá! Seus filmes da Stoski Films estão prontos. Acesse sua sala privada: ${url}` + (pin ? '\nO PIN será enviado em outra mensagem.' : '');
+  wa.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+  wa.hidden = !url;
+  $('#link-result-dialog').showModal();
+}
+
+async function revokeLink(ev, link, box) {
+  const ok = await confirmAction({ title: 'Revogar este link?', text: `"${link.label || 'Link privado'}" deixará de funcionar imediatamente, inclusive para quem já está assistindo.`, ok: 'Revogar link' });
+  if (!ok) return;
+  try {
+    const result = await api.post('/admin/links/' + encodeURIComponent(link.id) + '/revoke', {});
+    link.revoked_at = result?.revoked_at || new Date().toISOString();
+    upsertEvent({ ...ev, active_links: Math.max(0, (Number(ev.active_links) || 1) - 1) });
+    toast('Link revogado.', 'success');
+    renderLinks(ev, box);
+  } catch (error) { toast(errorText(error), 'error'); }
+}
+
+/* ---------- Atividade ---------- */
+
+const ACTIVITY = {
+  'event.created': 'Entrega criada', 'event.updated': 'Entrega atualizada', 'event.extended': 'Validade prorrogada', 'event.deleted': 'Entrega excluída', 'event.expired': 'Entrega expirada',
+  'file.uploaded': 'Arquivo enviado', 'file.deleted': 'Arquivo excluído', 'link.created': 'Link criado', 'link.revoked': 'Link revogado',
+  'access.granted': 'Cliente entrou na sala', 'access.denied': 'Acesso negado', 'pin.failed': 'PIN incorreto', 'pin.locked': 'PIN bloqueado',
+  'file.played': 'Filme assistido', 'file.downloaded': 'Original baixado', 'archive.downloaded': 'ZIP baixado'
+};
+
+async function renderActivity(box, eventId = null, limit = 100) {
+  if (!FEATURES.activityLog) {
+    return setChildren(box, h('p', { class: 'panel-note' }, 'O histórico de atividades será exibido quando o servidor passar a registrá-lo.'));
+  }
+  loading(box, 'Carregando histórico…');
+  try {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (eventId) qs.set('event_id', String(eventId));
+    const data = await api.get('/admin/activity?' + qs);
+    const items = Array.isArray(data) ? data : (data?.items || []);
+    if (!items.length) return setChildren(box, h('p', { class: 'panel-note' }, 'Nenhuma atividade registrada ainda.'));
+    setChildren(box, h('ol', { class: 'timeline' }, items.map(item => h('li', { dataset: { type: String(item.type || '').split('.')[0] } },
+      h('time', { datetime: item.at || item.created_at }, formatDateTime(item.at || item.created_at)),
+      h('strong', {}, ACTIVITY[item.type] || item.type),
+      h('span', {}, [item.event_label || (!eventId && findEvent(item.event_id)?.client_name), item.detail, item.actor].filter(Boolean).join(' · '))))));
+  } catch (error) { failure(box, error, () => renderActivity(box, eventId, limit)); }
+}
+
+async function showActivity() {
+  activate('activity', { kicker: 'Entregas privadas', title: 'Atividade', nav: 'activity' });
+  const view = $('#view-activity');
+  const box = h('div');
+  setChildren(view, h('section', { class: 'panel' }, box));
+  if (FEATURES.activityLog) await loadEvents().catch(() => {});
+  renderActivity(box, null, 200);
+}
+
+/* ======================= Inicialização ======================= */
+
+function bindStatic() {
+  window.addEventListener('hashchange', route);
+  $('#new-event-btn').addEventListener('click', () => openEventDialog());
+  $('#event-form').addEventListener('submit', submitEvent);
+  $('#link-form').addEventListener('submit', submitLink);
+  $('#ln-require-pin').addEventListener('change', e => { $('#ln-pin-field').hidden = !e.target.checked; });
+  $('#ev-expiry-chips').addEventListener('click', e => {
+    const days = Number(e.target.closest('[data-days]')?.dataset.days);
+    if (days) $('#ev-expires').value = toDateInput(new Date(Date.now() + days * 86400000).toISOString());
+  });
+  $$('[data-close]').forEach(btn => btn.addEventListener('click', () => btn.closest('dialog').close()));
+  $$('[data-copy]').forEach(btn => btn.addEventListener('click', async () => {
+    const input = $('#' + btn.dataset.copy);
+    try { await navigator.clipboard.writeText(input.value); btn.textContent = 'Copiado'; }
+    catch (_) { input.select(); btn.textContent = 'Selecionado'; }
+    setTimeout(() => { btn.textContent = 'Copiar'; }, 2200);
+  }));
+  $('#link-result-dialog').addEventListener('close', () => { $('#lr-url').value = ''; $('#lr-pin').value = ''; });
+  $('#event-search').addEventListener('input', e => { state.query = e.target.value; renderEventList(); });
+  $('#event-filter').addEventListener('click', e => {
+    const btn = e.target.closest('[data-filter]');
+    if (!btn) return;
+    state.filter = btn.dataset.filter;
+    $$('#event-filter [data-filter]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    renderEventList();
+  });
+  window.addEventListener('beforeunload', e => {
+    const busy = [...uploads.values()].flat().some(i => i.upload && ['uploading', 'checking', 'completing'].includes(i.upload.state));
+    if (busy) { e.preventDefault(); e.returnValue = ''; }
+  });
+  document.addEventListener('visibilitychange', updateWakeLock);
+}
+
+async function init() {
+  bindStatic();
+  demo = demoState();
+  if (demo) {
+    const mock = await import('../demo/mock-api.js');
+    $('#demo-banner').hidden = false;
+    auth = createDemoAuth();
+    const transport = mock.createDemoAdminTransport(demo);
+    api = createApi({ transport });
+    putPart = mock.demoPutPart;
+    Object.assign(FEATURES, { eventLinksList: true, activityLog: true });
+  } else {
+    try {
+      auth = createAdminAuth();
+    } catch (_) {
+      return gate('Não foi possível carregar a autenticação', 'Verifique sua conexão e recarregue a página.', [h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => location.reload() }, 'Recarregar')]);
+    }
+    api = createApi({ getToken: () => auth.getToken(), onUnauthorized: () => auth.refresh() });
+    auth.onSignedOut(() => gate('Sessão encerrada', 'Você saiu do painel. Entre novamente para continuar.', [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]));
+  }
+  checkAccess();
+}
+
+init();
