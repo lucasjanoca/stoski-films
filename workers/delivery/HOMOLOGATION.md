@@ -10,7 +10,13 @@
 
 Execute `node workers/delivery/homolog-smoke.mjs` para testar negativas de acesso e cabeçalhos HTTP. Depois de instalar os segredos, configurar o cron e atribuir uma cota pequena, execute o mesmo script com `--storage` e `STOSKI_HOMOLOG_OWNER_TOKEN` de uma conta fictícia AAL2 no ambiente. O script limita o destino do PUT ao bucket isolado, usa poucos bytes e agenda a remoção apenas dos eventos que ele criou. O conteúdo é uma fixture binária com MIME de teste; a checagem de Range verifica os bytes e cabeçalhos, e a reprodução visual precisa de um MP4 sintético válido.
 
-No Supabase hospedado, foram exercitados login, verificação TOTP, recusa de código incorreto, AAL1 negado e AAL2 aceito, remoção de fator autenticada e novo cadastro. A perda de acesso após remover o fator foi verificada com a sessão anterior. A recuperação de um autenticador realmente perdido, que depende do fluxo administrativo e do canal de recuperação, é uma verificação distinta. Foram testados RLS, bloqueio de autoatribuição de papel, isolamento de referências de filmes, proteção do último proprietário, PIN bloqueado, cota e prorrogação. Os testes de escrita SQL foram revertidos ao terminar.
+No Supabase hospedado, foram exercitados login, verificação TOTP, recusa de código incorreto, AAL1 negado e AAL2 aceito, remoção de fator autenticada e novo cadastro. A perda de acesso após remover o fator foi verificada com a sessão anterior. A recuperação de um autenticador realmente perdido, que depende do fluxo administrativo e do canal de recuperação, é uma verificação distinta. Foram testados RLS, bloqueio de autoatribuição de papel, isolamento de referências de filmes, proteção do último proprietário, PIN bloqueado, cota e prorrogação. Os testes transacionais foram revertidos ao terminar. Em duas chamadas paralelas reais, duas reservas de seis bytes concorreram por uma cota de dez. Houve uma reserva persistida de seis bytes e uma recusa PT413.
+
+## Evidência hospedada
+
+- O smoke HTTP retornou três negativas esperadas e confirmou CSP com `frame-ancestors 'none'`, X-Frame-Options, HSTS e Cache-Control. Mediana HTTP de 85 ms e máximo de 144 ms nesse teste.
+- Na leitura da janela do Worker, o Analytics GraphQL registrou quatro requisições e zero erros de execução. Os campos brutos `cpuTimeP50` e `cpuTimeP99` foram 672 e 1602. Essa amostra cobre negativas de autorização. Não inclui streaming, carregamento do banco ou cron. Memória por isolate não estava disponível na medição.
+- Escrevemos um objeto fictício de poucos bytes pela API autenticada de gerenciamento do R2, com leitura idêntica ao conteúdo enviado. O endereço S3 da mesma chave recusou o GET sem assinatura. Depois da exclusão autenticada do objeto de teste, a API de gerenciamento retornou 404. PUT multipart assinado, cancelamento, trânsito por Range e limpeza via cron continuam com validação hospedada pendente.
 
 ## Capacidade e ZIP64
 
