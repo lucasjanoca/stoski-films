@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; script-src-attr 'none'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://yncspxfsvlqdnodlsosb.supabase.co https://*.r2.cloudflarestorage.com; worker-src 'self'; frame-src 'none'; form-action 'self'; upgrade-insecure-requests">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="theme-color" content="#090909">
+  <meta name="color-scheme" content="dark">
+  <title>Entregas · Painel Stoski Films</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@400;500;600&family=Playfair+Display:ital,wght@1,500&display=swap">
+  <link rel="stylesheet" href="css/delivery-base.css?v=20261209">
+  <link rel="stylesheet" href="css/admin.css?v=20261209">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
+  <script type="module" src="js/admin/main.js?v=20261209"></script>
+</head>
+<body class="dl dl-admin" data-gate="checking">
+  <a class="skip-link" href="#main">Pular para o conteúdo</a>
+  <p id="demo-banner" class="demo-banner" hidden>Demonstração · dados fictícios · envios e links são simulados e não chegam ao servidor</p>
+
+  <!-- Portão de acesso -->
+  <section id="gate" class="gate" aria-labelledby="gate-title">
+    <img src="../assets/logo-mark.svg" alt="" width="54" height="54">
+    <p class="kicker">Painel · Entregas privadas</p>
+    <h1 id="gate-title" class="gate-title">Verificando acesso…</h1>
+    <p id="gate-text" class="gate-text"></p>
+    <div id="gate-actions" class="gate-actions"></div>
+    <div class="spinner" id="gate-spinner" aria-hidden="true"></div>
+  </section>
+
+  <div id="app" class="app" hidden>
+    <aside class="rail" aria-label="Navegação das entregas">
+      <a class="rail-brand" href="../admin.html">
+        <img src="../assets/logo-mark.svg" alt="" width="34" height="34">
+        <span><strong>STOSKI FILMS</strong><small>Entregas</small></span>
+      </a>
+      <nav class="rail-nav">
+        <a href="#/visao-geral" data-route="overview">Visão geral</a>
+        <a href="#/entregas" data-route="events">Entregas</a>
+        <a href="#/atividade" data-route="activity">Atividade</a>
+      </nav>
+      <div class="rail-storage" id="rail-storage" aria-live="polite"></div>
+      <div class="rail-foot">
+        <p id="rail-user" class="rail-user"></p>
+        <a class="text-link" href="../admin.html">← Painel do site</a>
+      </div>
+    </aside>
+
+    <main id="main" class="main" tabindex="-1">
+      <header class="topbar">
+        <div>
+          <p id="view-kicker" class="kicker"></p>
+          <h1 id="view-title" class="view-heading" tabindex="-1"></h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-gold" type="button" id="new-event-btn">Nova entrega</button>
+        </div>
+      </header>
+      <div id="alerts" class="alerts"></div>
+
+      <section id="view-overview" class="view" hidden></section>
+      <section id="view-events" class="view" hidden>
+        <div class="toolbar">
+          <label class="search">
+            <span class="sr-only">Buscar entregas</span>
+            <input id="event-search" class="input" type="search" placeholder="Buscar por cliente ou evento" autocomplete="off">
+          </label>
+          <div class="segmented" role="group" aria-label="Filtrar por situação" id="event-filter">
+            <button type="button" data-filter="all" aria-pressed="true">Todas</button>
+            <button type="button" data-filter="active" aria-pressed="false">Ativas</button>
+            <button type="button" data-filter="expiring" aria-pressed="false">Expirando</button>
+            <button type="button" data-filter="expired" aria-pressed="false">Expiradas</button>
+          </div>
+        </div>
+        <div id="event-list" class="event-list" aria-live="polite"></div>
+      </section>
+      <section id="view-event" class="view" hidden></section>
+      <section id="view-activity" class="view" hidden></section>
+    </main>
+  </div>
+
+  <!-- Entrega: criar/editar -->
+  <dialog id="event-dialog" class="dl-dialog dialog-wide" aria-labelledby="event-dialog-title">
+    <form id="event-form" novalidate>
+      <h2 id="event-dialog-title">Nova entrega</h2>
+      <div class="form-grid">
+        <div class="field span-2"><label for="ev-client">Nome do cliente</label><input id="ev-client" name="client_name" required maxlength="120" placeholder="Marina & Rafael"><p class="field-error" data-error-for="client_name"></p></div>
+        <div class="field span-2"><label for="ev-title">Título da entrega</label><input id="ev-title" name="title" required maxlength="120" placeholder="Casamento na Fazenda Santa Clara"><p class="field-error" data-error-for="title"></p></div>
+        <div class="field"><label for="ev-email">E-mail do cliente</label><input id="ev-email" name="client_email" type="email" maxlength="160" autocomplete="off"><p class="field-error" data-error-for="client_email"></p></div>
+        <div class="field"><label for="ev-phone">WhatsApp do cliente</label><input id="ev-phone" name="client_phone" type="tel" maxlength="30" inputmode="tel" autocomplete="off"></div>
+        <div class="field"><label for="ev-date">Data do evento</label><input id="ev-date" name="event_date" type="date"></div>
+        <div class="field"><label for="ev-location">Local</label><input id="ev-location" name="location" maxlength="120"></div>
+        <div class="field span-2"><label for="ev-message">Mensagem de boas-vindas</label><textarea id="ev-message" name="message" maxlength="600" placeholder="Foi uma honra contar a história de vocês…"></textarea><p class="field-help">Aparece na capa da sala privada.</p></div>
+        <div class="field"><label for="ev-expires">Acesso disponível até</label><input id="ev-expires" name="expires_at" type="date" required><p class="field-error" data-error-for="expires_at"></p></div>
+        <div class="field"><label>Atalhos de validade</label><div class="chips" id="ev-expiry-chips"><button type="button" class="chip" data-days="30">30 dias</button><button type="button" class="chip" data-days="60">60 dias</button><button type="button" class="chip" data-days="90">90 dias</button></div></div>
+      </div>
+      <p class="field-error" id="event-form-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+        <button class="btn btn-gold" type="submit" id="event-submit">Criar entrega</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Link privado -->
+  <dialog id="link-dialog" class="dl-dialog" aria-labelledby="link-dialog-title">
+    <form id="link-form" novalidate>
+      <h2 id="link-dialog-title">Novo link privado</h2>
+      <p>Cada link é exclusivo. Ao criar um novo link para a mesma pessoa, revogue o anterior.</p>
+      <div class="field"><label for="ln-label">Para quem é este link</label><input id="ln-label" name="label" maxlength="80" placeholder="Noivos, mãe da noiva…"></div>
+      <div class="field"><label for="ln-expires">Válido até</label><input id="ln-expires" name="expires_at" type="date" required><p class="field-help" id="ln-expires-help"></p></div>
+      <label class="check"><input type="checkbox" id="ln-require-pin" name="require_pin" checked> Exigir PIN de acesso (recomendado)</label>
+      <div class="field" id="ln-pin-field"><label for="ln-pin">PIN (opcional)</label><input id="ln-pin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" placeholder="Deixe vazio para gerar automaticamente"><p class="field-error" data-error-for="pin"></p></div>
+      <p class="field-error" id="link-form-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+        <button class="btn btn-gold" type="submit" id="link-submit">Criar link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="link-result-dialog" class="dl-dialog" aria-labelledby="link-result-title">
+    <div class="dialog-body">
+      <h2 id="link-result-title">Link criado</h2>
+      <p class="notice notice-warn">Copie agora. Por segurança, o link completo e o PIN não serão exibidos novamente.</p>
+      <div class="field"><label for="lr-url">Link privado</label><div class="copy-row"><input id="lr-url" class="input mono" readonly><button class="btn btn-ghost btn-small" type="button" data-copy="lr-url">Copiar</button></div></div>
+      <div class="field" id="lr-pin-field"><label for="lr-pin">PIN (envie em mensagem separada)</label><div class="copy-row"><input id="lr-pin" class="input mono pin-display" readonly><button class="btn btn-ghost btn-small" type="button" data-copy="lr-pin">Copiar</button></div></div>
+      <div class="dialog-actions">
+        <a class="btn btn-ghost" id="lr-whatsapp" target="_blank" rel="noopener noreferrer">Enviar link pelo WhatsApp</a>
+        <button class="btn btn-gold" type="button" data-close>Concluir</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Confirmação (com digitação opcional) -->
+  <dialog id="confirm-dialog" class="dl-dialog" aria-labelledby="confirm-title">
+    <form method="dialog" id="confirm-form">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="field" id="confirm-type-field" hidden>
+        <label for="confirm-input" id="confirm-type-label"></label>
+        <input id="confirm-input" class="input" autocomplete="off" autocapitalize="characters">
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel" type="submit" formnovalidate>Cancelar</button>
+        <button class="btn btn-danger" value="confirm" type="submit" id="confirm-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

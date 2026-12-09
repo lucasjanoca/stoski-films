@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+  <meta name="theme-color" content="#090909">
+  <meta name="color-scheme" content="dark">
+  <title>Sala privada · Stoski Films</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@400;500;600&family=Playfair+Display:ital,wght@1,500;1,600&display=swap">
+  <link rel="stylesheet" href="css/delivery-base.css?v=20261209">
+  <link rel="stylesheet" href="css/gallery.css?v=20261209">
+  <script type="module" src="js/gallery.js?v=20261209"></script>
+</head>
+<body class="dl dl-client" data-view="loading">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <p id="demo-banner" class="demo-banner" hidden>Demonstração · dados fictícios · nenhuma conexão com o servidor real</p>
+
+  <header class="room-top">
+    <a class="room-brand" href="../index.html" aria-label="Stoski Films — site oficial">
+      <img src="../assets/logo-mark.svg" alt="" width="38" height="38">
+      <span><strong>STOSKI FILMS</strong><small>Sala privada</small></span>
+    </a>
+    <p id="expiry-chip" class="expiry-chip" hidden></p>
+  </header>
+
+  <main id="conteudo" tabindex="-1">
+    <!-- Carregando -->
+    <section id="view-loading" class="view view-center" aria-labelledby="loading-title" aria-busy="true">
+      <div class="leader" aria-hidden="true"><span class="leader-sweep"></span><span class="leader-num">3</span></div>
+      <p class="kicker">Stoski Films</p>
+      <h1 id="loading-title" class="view-title">Preparando sua sala de cinema</h1>
+      <p class="view-text">Verificando seu acesso com segurança.</p>
+    </section>
+
+    <!-- PIN -->
+    <section id="view-pin" class="view view-center" aria-labelledby="pin-title" hidden>
+      <div class="state-mark" aria-hidden="true" data-icon="lock"></div>
+      <p class="kicker">Acesso protegido</p>
+      <h1 id="pin-title" class="view-title">Digite seu PIN</h1>
+      <p class="view-text">Por segurança, esta entrega pede um código. Ele foi enviado separadamente pela Stoski Films.</p>
+      <form id="pin-form" class="pin-form" novalidate>
+        <label for="pin-input" class="field-label">PIN de acesso</label>
+        <input id="pin-input" name="pin" class="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required aria-describedby="pin-help pin-error">
+        <p id="pin-help" class="field-help">De 4 a 8 números.</p>
+        <p id="pin-error" class="field-error" role="alert"></p>
+        <button class="btn btn-primary btn-block" type="submit">Entrar na sala</button>
+      </form>
+    </section>
+
+    <!-- Mensagens: expirado, revogado, não autorizado, erro -->
+    <section id="view-message" class="view view-center" aria-labelledby="message-title" hidden>
+      <div class="state-mark" aria-hidden="true" data-icon="alert"></div>
+      <p id="message-kicker" class="kicker"></p>
+      <h1 id="message-title" class="view-title"></h1>
+      <p id="message-text" class="view-text"></p>
+      <div id="message-actions" class="view-actions"></div>
+    </section>
+
+    <!-- Galeria -->
+    <div id="view-gallery" hidden>
+      <section class="marquee" aria-labelledby="event-title">
+        <div class="marquee-media">
+          <img id="event-cover" alt="" decoding="async" fetchpriority="high" hidden>
+          <span class="grain" aria-hidden="true"></span>
+          <span class="bar bar-top" aria-hidden="true"></span>
+          <span class="bar bar-bottom" aria-hidden="true"></span>
+        </div>
+        <div class="marquee-copy">
+          <p id="event-kicker" class="kicker"></p>
+          <h1 id="event-title" class="marquee-title"></h1>
+          <p id="event-message" class="marquee-message" hidden></p>
+          <dl id="event-slate" class="slate"></dl>
+          <a class="btn btn-primary" href="#sessao">Assistir agora</a>
+        </div>
+      </section>
+
+      <section id="sessao" class="theater" aria-labelledby="now-title">
+        <div class="theater-frame">
+          <video id="player" controls playsinline preload="none" controlslist="nodownload"></video>
+          <button id="player-start" class="player-start" type="button"></button>
+          <div id="player-error" class="player-error" role="alert" hidden>
+            <p></p>
+            <button class="btn btn-ghost btn-small" type="button">Tentar novamente</button>
+          </div>
+        </div>
+        <div class="now">
+          <p class="kicker">Em exibição</p>
+          <h2 id="now-title" class="now-title"></h2>
+          <p id="now-meta" class="now-meta"></p>
+          <div id="now-actions" class="now-actions"></div>
+        </div>
+      </section>
+
+      <section class="reels" aria-labelledby="reels-title">
+        <header class="section-top">
+          <p class="kicker">Sua coleção</p>
+          <h2 id="reels-title" class="section-title">Os filmes</h2>
+          <p class="section-note">Assista aqui na versão otimizada para tela ou baixe cada filme na qualidade original de entrega.</p>
+        </header>
+        <ol id="reel-list" class="reel-list"></ol>
+      </section>
+
+      <section id="archive" class="archive" aria-labelledby="archive-title">
+        <div class="archive-copy">
+          <p class="kicker">Coleção completa</p>
+          <h2 id="archive-title" class="section-title">Baixar tudo de uma vez</h2>
+          <p id="archive-text" class="section-note"></p>
+          <ul id="archive-tips" class="archive-tips"></ul>
+        </div>
+        <div id="archive-action" class="archive-action"></div>
+      </section>
+
+      <section class="care" aria-labelledby="care-title">
+        <h2 id="care-title" class="care-title">Guarde seus filmes com carinho</h2>
+        <p>Este acesso é pessoal e temporário. Baixe os originais e mantenha uma cópia em dois lugares diferentes — um HD externo e uma nuvem, por exemplo. <span id="care-expiry"></span></p>
+        <a id="care-contact" class="text-link" href="../contato.html">Falar com a Stoski Films</a>
+      </section>
+    </div>
+  </main>
+
+  <footer class="room-foot">
+    <span>© Stoski Films</span>
+    <span>Acesso privado e intransferível. Não compartilhe este link.</span>
+  </footer>
+
+  <dialog id="confirm-dialog" class="dl-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel" type="submit">Cancelar</button>
+        <button class="btn btn-primary" value="confirm" type="submit" id="confirm-ok">Continuar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
