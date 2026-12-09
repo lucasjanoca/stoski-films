@@ -1,0 +1,11 @@
+{
+  "name": "stoski-private-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:integration": "node --test test/integration.mjs",
+    "check": "node --check src/worker.mjs"
+  },
+  "engines": { "node": ">=22" }
+}
