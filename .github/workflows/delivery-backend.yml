@@ -1,0 +1,24 @@
+name: Delivery backend checks
+on:
+  push:
+    branches: [feature/delivery-backend]
+    paths:
+      - workers/delivery/**
+      - supabase/migrations/**
+      - .github/workflows/delivery-backend.yml
+      - admin.html
+      - js/admin.js
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: workers/delivery
+      - run: node --check js/admin.js
+      - run: bash workers/delivery/stage-assets.sh

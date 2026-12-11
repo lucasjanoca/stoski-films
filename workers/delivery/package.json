@@ -1,0 +1,6 @@
+{
+  "name": "stoski-delivery-tests",
+  "private": true,
+  "scripts": {"test": "node --test *.test.mjs"},
+  "devDependencies": {"@electric-sql/pglite": "0.6.3", "pg": "8.23.1"}
+}

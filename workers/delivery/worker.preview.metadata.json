@@ -1,0 +1,9 @@
+{
+  "main_module": "index.mjs",
+  "compatibility_date": "2026-12-09",
+  "bindings": [
+    {"type": "r2_bucket", "name": "MEDIA", "bucket_name": "REPLACE-WITH-ISOLATED-PREVIEW-BUCKET"},
+    {"type": "assets", "name": "ASSETS"}
+  ],
+  "assets": {"config": {"run_worker_first": ["/api/delivery/v1/*", "/delivery*"]}}
+}

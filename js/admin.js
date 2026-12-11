@@ -262,12 +262,25 @@
 
   async function init() {
     bindStaticEvents();
+    const callback = new URL(location.href);
+    const tokenHash = callback.searchParams.get('token_hash');
+    const type = callback.searchParams.get('type');
+    if (tokenHash && (type === 'invite' || type === 'recovery')) {
+      callback.searchParams.delete('token_hash');
+      callback.searchParams.delete('type');
+      history.replaceState(null, '', callback);
+      const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type });
+      if (error) {
+        setAuthStatus('Este link expirou ou já foi utilizado. Solicite outro ao responsável.', 'error');
+        return;
+      }
+      openPasswordDialog();
+      return;
+    }
     client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
-        const dialog = q('#password-dialog');
-        if (dialog && !dialog.open) dialog.showModal();
-        q('#new-password')?.focus();
-        setAuthStatus('Link validado. Defina sua nova senha na janela aberta.', 'success');
+        openPasswordDialog();
+        return;
       }
       if (session?.user && currentUser?.id !== session.user.id) {
         const user = session.user;
@@ -290,7 +303,7 @@
     const authError = new URLSearchParams(location.search).get('error_description');
     if (authError) setAuthStatus('Este link de acesso expirou ou não é válido. Solicite outro link ao responsável pelo painel.', 'error');
     const { data } = await client.auth.getSession();
-    if (data?.session?.user) await enterWithUser(data.session.user);
+    if (data?.session?.user && !q('#password-dialog').open) await enterWithUser(data.session.user);
     else showOnly('auth');
   }
 
@@ -323,6 +336,11 @@
     q('#admin-form')?.addEventListener('submit', addAdmin);
     q('#media-preview-close')?.addEventListener('click', closeMediaPreview);
     q('#password-form')?.addEventListener('submit', updateRecoveredPassword);
+    q('#password-dialog')?.addEventListener('close', () => {
+      q('#new-password').value = '';
+      q('#confirm-password').value = '';
+      void client.auth.signOut({ scope: 'local' });
+    });
     q('#password-cancel')?.addEventListener('click', () => q('#password-dialog')?.close());
     q('#password-cancel-footer')?.addEventListener('click', () => q('#password-dialog')?.close());
 
@@ -370,6 +388,13 @@
     if (data?.user) await enterWithUser(data.user);
   }
 
+  function openPasswordDialog() {
+    const dialog = q('#password-dialog');
+    if (dialog && !dialog.open) dialog.showModal();
+    q('#new-password')?.focus();
+    setAuthStatus('Link validado. Defina sua nova senha na janela aberta.', 'success');
+  }
+
   async function updateRecoveredPassword(event) {
     event.preventDefault();
     const first = q('#new-password')?.value || '';
@@ -397,8 +422,9 @@
     q('#new-password').value = '';
     q('#confirm-password').value = '';
     status.textContent = '';
+    await client.auth.signOut({ scope: 'global' });
     q('#password-dialog')?.close();
-    showStatus('Senha atualizada com sucesso.', 'success');
+    setAuthStatus('Senha atualizada. Entre novamente com e-mail, senha e autenticador.', 'success');
   }
 
   async function logout() {
@@ -412,6 +438,7 @@
   }
 
   async function enterWithUser(user) {
+    if (currentUser?.id === user.id || q('#password-dialog').open) return;
     currentUser = user;
     const { data, error } = await client
       .from('stoski_admins')
@@ -433,6 +460,8 @@
       return;
     }
 
+    if (!await verifyAdminMfa()) return;
+
     q('#user-name').textContent = currentAdmin.name || (currentAdmin.role === 'owner' ? 'Proprietário' : 'Editor');
     q('#user-email').textContent = user.email || '';
     document.body.dataset.role = currentAdmin.role;
@@ -441,6 +470,82 @@
     showOnly('dashboard');
     await loadConfig();
     await loadAdmins();
+  }
+
+  async function verifyAdminMfa() {
+    const level = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (level.data?.currentLevel === 'aal2') return true;
+    showOnly('auth');
+    setAuthStatus('Confirme sua identidade com o aplicativo autenticador.');
+    const dialog = q('#mfa-dialog');
+    const form = q('#mfa-form');
+    const code = q('#mfa-code');
+    const status = q('#mfa-status');
+    const setup = q('#mfa-setup');
+    const secret = q('#mfa-secret');
+    const factors = await client.auth.mfa.listFactors();
+    if (factors.error || level.error) {
+      setAuthStatus('Não foi possível consultar o MFA. Saia e tente novamente.', 'error');
+      return false;
+    }
+    let factor = factors.data.totp.find(item => item.status === 'verified');
+    setup.hidden = Boolean(factor);
+    secret.textContent = '';
+    status.textContent = '';
+    code.value = '';
+    return new Promise(resolve => {
+      dialog.onclose = () => {
+        secret.textContent = '';
+        code.value = '';
+        if (dialog.returnValue !== 'verified') {
+          void client.auth.signOut({ scope: 'local' });
+          resolve(false);
+          return;
+        }
+        resolve(true);
+      };
+      q('#mfa-cancel').onclick = () => dialog.close('cancel');
+      setup.onclick = async () => {
+        setup.disabled = true;
+        try {
+          const stale = factors.data.all.filter(item => item.factor_type === 'totp' && item.status === 'unverified');
+          for (const item of stale) {
+            const { error } = await client.auth.mfa.unenroll({ factorId: item.id });
+            if (error) throw error;
+          }
+          const result = await client.auth.mfa.enroll({ factorType: 'totp', issuer: 'Stoski Films' });
+          if (result.error) throw result.error;
+          factor = result.data;
+          if (!dialog.open) return;
+          secret.textContent = 'No aplicativo autenticador, adicione uma conta por chave manual TOTP: ' + factor.totp.secret;
+          setup.hidden = true;
+          code.focus();
+        } catch {
+          status.textContent = 'Falha ao configurar o autenticador. Tente novamente.';
+        } finally {
+          setup.disabled = false;
+        }
+      };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (!factor) {
+          status.textContent = 'Configure o aplicativo autenticador primeiro.';
+          return;
+        }
+        const submit = q('#mfa-confirm');
+        submit.disabled = true;
+        try {
+          const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.value });
+          if (error) throw error;
+          if (dialog.open) dialog.close('verified');
+        } catch {
+          status.textContent = 'Código inválido ou expirado. Aguarde o próximo código e tente novamente.';
+        } finally {
+          submit.disabled = false;
+        }
+      };
+      dialog.showModal();
+    });
   }
 
   async function loadConfig() {
@@ -1001,10 +1106,7 @@
     showStatus('Salvando e publicando alterações…', 'info', 0);
 
     const { data, error } = await client
-      .from('stoski_site_config')
-      .update({ data: publishing })
-      .eq('id', 1)
-      .select('data,revision,updated_at')
+      .rpc('stoski_publish', { expected_revision: revision, content: publishing })
       .single();
 
     saveBtn.textContent = 'Salvar e publicar';
@@ -1275,7 +1377,7 @@
 
     q('#admin-dialog').close();
     await loadAdmins();
-    showStatus('Administrador adicionado. Ele pode criar a conta usando esse mesmo e-mail.', 'success', 7000);
+    showStatus('E-mail autorizado. Contas novas precisam de convite pelo responsável do Supabase. Nenhum convite foi enviado por este painel.', 'success', 10000);
   }
 
   async function deleteAdmin(id) {

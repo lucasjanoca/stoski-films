@@ -28,10 +28,15 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      - name: Stage public assets
+        id: static
+        shell: bash
+        run: printf 'path=%s\n' "$(bash workers/delivery/stage-assets.sh)" >> "$GITHUB_OUTPUT"
+
       - name: Upload static site
         uses: actions/upload-pages-artifact@v4
         with:
-          path: .
+          path: ${{ steps.static.outputs.path }}
 
       - name: Wait for Pages artifact metadata
         env:
