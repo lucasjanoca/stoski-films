@@ -58,9 +58,10 @@ jobs:
           curl -fLsS --max-time 30 "$origin/delivery-demo/js/demo/mock-api.js" -o /tmp/demo.js
           grep -q 'YE7VzlLtp-4' /tmp/demo.js
           grep -q 'eRsGyueVLvQ' /tmp/demo.js
-          location=$(curl -sS -o /dev/null -w '%{redirect_url}' "$origin/delivery-demo/sample.zip")
-          test "$location" = 'https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip'
-          curl -fIL --max-time 45 "$location"
+          curl -sS -D /tmp/preview-zip.headers -o /dev/null --max-time 30 "$origin/delivery-demo/sample.zip"
+          grep -iE '^HTTP/|^location:' /tmp/preview-zip.headers || true
+          grep -qF 'https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip' /tmp/gallery.js
+          curl -fIL --max-time 45 'https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip'
           echo 'ZIP dos filmes completos publicado; duração e CRC validados pelo workflow Package licensed demo films.'
           code=$(curl -sS --max-time 30 -o /tmp/denied.json -w '%{http_code}' "$origin/api/delivery/v1/archive")
           test "$code" = 401

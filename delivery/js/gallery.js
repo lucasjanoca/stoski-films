@@ -508,7 +508,7 @@ function renderArchive(archive) {
   section.dataset.enabled = 'true';
   if (youtubeDemo) {
     text.textContent = 'Baixe os mesmos dois filmes completos desta galeria, em WebM 720p, com créditos e licença CC BY 3.0. O ZIP tem aproximadamente 294 MB.';
-    action.append(h('a', {class:'btn btn-primary btn-large', href:'/delivery-demo/sample.zip', download:'stoski-filmes-demo.zip'}, icon('archive'), 'Baixar os dois filmes (ZIP)'));
+    action.append(h('a', {class:'btn btn-primary btn-large', href:"https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip", rel:'noopener', download:'stoski-filmes-demo.zip'}, icon('archive'), 'Baixar os dois filmes (ZIP)'));
     return;
   }
   text.textContent = `${plural(archive.count, 'arquivo original', 'arquivos originais')} em um único pacote ZIP de ${formatBytes(archive.size)}, sem recompressão.`;
