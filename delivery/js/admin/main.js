@@ -72,7 +72,7 @@ function storageLevel(ratio) {
 function localReservedBytes() {
   let total = 0;
   for (const list of uploads.values()) {
-    for (const item of list) if (item.upload && !['completed', 'canceled'].includes(item.upload.state)) total += item.file.size - item.upload.uploadedBytes;
+    for (const item of list) if (item.upload && !item.upload.uploadId && !['completed', 'canceled'].includes(item.upload.state)) total += item.file.size;
   }
   return total;
 }
@@ -875,7 +875,7 @@ function openLinkDialog(ev) {
   $('#ln-expires-help').textContent = 'No máximo até a validade da entrega (' + formatDate(ev.expires_at) + ').';
   $('#ln-pin-field').hidden = !form.require_pin.checked;
   $('#link-dialog').showModal();
-  form.label.focus();
+  (demo ? form.label : form.pin).focus();
 }
 
 async function submitLink(e) {
@@ -900,7 +900,7 @@ async function submitLink(e) {
     delete stored.token; delete stored.url; delete stored.pin;
     const list = state.links.get(String(ev.id)) || [];
     state.links.set(String(ev.id), [stored, ...list]);
-    upsertEvent({ ...ev, active_links: (Number(ev.active_links) || 0) + 1 });
+    if (ev.active_links != null) upsertEvent({ ...ev, active_links: Number(ev.active_links) + 1 });
     $('#link-dialog').close();
     showLinkResult(ev, url, link.pin || (body.require_pin ? pin : ''));
     const box = document.querySelector('#view-event:not([hidden]) .links-box');
@@ -930,7 +930,7 @@ async function revokeLink(ev, link, box) {
   try {
     const result = await api.post('/admin/links/' + encodeURIComponent(link.id) + '/revoke', {});
     link.revoked_at = result?.revoked_at || new Date().toISOString();
-    upsertEvent({ ...ev, active_links: Math.max(0, (Number(ev.active_links) || 1) - 1) });
+    if (ev.active_links != null) upsertEvent({ ...ev, active_links: Math.max(0, Number(ev.active_links) - 1) });
     toast('Link revogado.', 'success');
     renderLinks(ev, box);
   } catch (error) { toast(errorText(error), 'error'); }

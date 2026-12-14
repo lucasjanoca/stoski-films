@@ -261,7 +261,7 @@ export class MultipartUpload extends EventTarget {
       if (FEATURES.sendCrc32 && !this.crc32) this._computeCrc();
       await this._run();
     } catch (error) {
-      if (this.state === 'canceled') return;
+      if (['canceled','paused','offline'].includes(this.state)) return;
       this._fail(error);
     }
   }
@@ -318,7 +318,7 @@ export class MultipartUpload extends EventTarget {
         if (controller.signal.aborted || this.state !== 'uploading' || generation !== this._generation) throw new PartError('aborted');
         const { etag } = await this.putPart(signed.url, blob, {
           signal: controller.signal,
-          onProgress: loaded => { const entry = this.inflight.get(n); if (entry) { entry.loaded = loaded; this._throttledEmit(); } },
+          onProgress: loaded => { const entry = this.inflight.get(n); if (entry?.controller === controller) { entry.loaded = loaded; this._throttledEmit(); } },
           headers: signed.headers
         });
         if (generation !== this._generation || controller.signal.aborted) return;
@@ -333,6 +333,7 @@ export class MultipartUpload extends EventTarget {
         if (error.code === 'url_expired' && !refreshedUrl) { this.urls.delete(n); refreshedUrl = true; continue; }
         if (error.code === 'etag_not_exposed') throw error;
         if (error.code === 'network_error' && navigator.onLine === false) {
+          ++this._generation;
           this.state = 'offline';
           for (const { controller } of this.inflight.values()) controller.abort();
           this.inflight.clear();

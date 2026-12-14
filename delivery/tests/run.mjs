@@ -108,7 +108,7 @@ async function clientApi(page, handlers, log = []) {
 /* ================= CLIENTE ================= */
 async function clientTests() {
   console.log('\nCentral privada (cliente)');
-  const TOKEN = 'tok_ABCDEFGHIJKLMNOPQRSTUVWX123456';
+  const TOKEN = 'a'.repeat(64);
 
   await test('troca token por sessão, limpa a URL e exibe a galeria', async () => {
     const page = await newPage();
@@ -135,6 +135,24 @@ async function clientTests() {
     await page.click('.reel[data-film="f2"] .reel-poster');
     eq(await page.getAttribute('#player', 'src'), API + '/files/w2/play', 'player usa rota /play');
     await page.evaluate(() => document.getElementById('player').pause());
+    await close(page);
+  });
+
+  await test('galeria com payload real Worker: filmes e arquivos separados', async () => {
+    const page = await newPage();
+    await clientApi(page, {
+      'POST /access/exchange': () => ok({ pinRequired: false }),
+      'GET /session': () => ok({ pinRequired: false, eventId: 'e1' }),
+      'GET /gallery': () => ok({ event: { id: 'e1', title: 'Entrega real', expiresAt: future(3) }, films: [{ id: 'f1', title: 'Filme' }], files: [
+        { id: 'w1', filmId: 'f1', kind: 'web', name: 'Filme.mp4', mime: 'video/mp4', bytes: 6400 },
+        { id: 'o1', filmId: 'f1', kind: 'original', name: 'Filme.mov', mime: 'video/quicktime', bytes: 46000 }
+      ] })
+    });
+    await page.goto(BASE + '/delivery/#' + TOKEN);
+    await page.waitForSelector('#view-gallery:not([hidden])');
+    eq(await page.locator('.reel').count(), 1, 'filme agrupado');
+    eq(await page.getAttribute('.reel[data-film="f1"] a.btn-primary', 'href'), API + '/files/o1/download', 'original disponível');
+    eq(await page.locator('#archive-action a').count(), 0, 'ZIP não oferecido sem suporte');
     await close(page);
   });
 
@@ -312,7 +330,11 @@ async function adminApi(page, db, overrides = {}) {
     const n = Number(new URL(request.url()).searchParams.get('partNumber'));
     db.puts.push(n);
     if (db.putDelay?.[n]) await new Promise(r => setTimeout(r, db.putDelay[n]));
-    return route.fulfill({ status: 200, headers: { ...cors, ETag: `"etag-${n}"` }, body: '' });
+    const etag = `"etag-${n}"`;
+    const size = request.postDataBuffer()?.length || 0;
+    const up = db.uploads.u1;
+    if (up) { up.serverParts ||= []; up.serverParts = up.serverParts.filter(p => p.partNumber !== n); up.serverParts.push({ partNumber: n, etag, bytes: size }); }
+    return route.fulfill({ status: 200, headers: { ...cors, ETag: etag }, body: '' });
   });
 }
 
@@ -401,7 +423,7 @@ async function adminTests() {
     eq(init.filmId, 'film1', 'film ao parear com filme existente');
     const complete = db.calls.find(c => c.key === 'POST /admin/uploads/u1/complete').body;
     eq(JSON.stringify(complete.parts), JSON.stringify([1, 2, 3].map(n => ({ partNumber: n, etag: `"etag-${n}"` }))), 'partes no complete');
-    eq(db.calls.filter(c => c.key.includes('/parts')).length, 1, 'URLs pedidas em lote');
+    eq(db.calls.filter(c => c.key.includes('/parts')).length, 3, 'URL assinada e MD5 por parte');
     const stored = await page.evaluate(() => localStorage.getItem('stoski_delivery_uploads_v1'));
     assert(!stored || !stored.includes('u1'), 'registro local removido após concluir');
     await close(page);
@@ -417,7 +439,7 @@ async function adminTests() {
     await page.setInputFiles('#file-input-ev1', file('Filme-original.mp4', 12));
     await page.click('.upload .upload-actions .btn-gold');
     await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'uploading');
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'));
     await page.click('.upload button:has-text("Pausar")');
     await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'paused');
     await shot(page, 'admin-upload-pausado');

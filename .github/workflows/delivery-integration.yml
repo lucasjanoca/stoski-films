@@ -1,0 +1,44 @@
+name: Delivery integration validation
+on:
+  push:
+    branches:
+      - codex/integracao-claude-free-20261214
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: workers/delivery
+      - run: node --check js/admin.js
+      - run: bash workers/delivery/stage-assets.sh
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Syntax and contract regression
+        run: |
+          find delivery/js -name '*.js' ! -name 'test*' -print0 | xargs -0 -n1 node --check
+          node --test delivery/tests/contract.test.mjs
+      - name: Install browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/delivery-browser" --save-exact --ignore-scripts --no-audit --no-fund playwright@1.51.1
+          "$RUNNER_TEMP/delivery-browser/node_modules/.bin/playwright" install --with-deps chromium
+          curl -fLsS --retry 3 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js' -o "$RUNNER_TEMP/supabase.js"
+          echo "NODE_PATH=$RUNNER_TEMP/delivery-browser/node_modules" >> "$GITHUB_ENV"
+          echo "SUPABASE_UMD=$RUNNER_TEMP/supabase.js" >> "$GITHUB_ENV"
+      - name: Browser tests with actual Supabase SDK and mocked APIs
+        run: node delivery/tests/run.mjs

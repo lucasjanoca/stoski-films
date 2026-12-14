@@ -111,13 +111,14 @@ function takeTokenFromUrl() {
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
   const query = new URLSearchParams(location.search);
   const rawHash = location.hash.slice(1);
-  const token = hash.get('t') || (/^[a-f0-9]{64}$/.test(rawHash) ? rawHash : null) || query.get('t');
-  if (token) {
+  const token = hash.get('t') ?? (rawHash && !rawHash.includes('=') ? rawHash : null);
+  const queryToken = query.has('t');
+  if (token !== null || queryToken) {
     query.delete('t');
     const qs = query.toString();
     history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
   }
-  return token && /^[A-Za-z0-9_-]{16,256}$/.test(token) ? token : (token ? '' : null);
+  return token !== null ? (/^[a-f0-9]{64}$/.test(token) || demoState() && /^[A-Za-z0-9_-]{16,256}$/.test(token) ? token : '') : (queryToken ? '' : null);
 }
 
 let pendingToken = null;
@@ -128,14 +129,15 @@ async function boot() {
     if (pendingToken === '') return showMessage('invalid');
     if (pendingToken) {
       const token = pendingToken;
-      pendingToken = null;
       const result = await api.post('/access/exchange', { token });
+      pendingToken = null;
       if (result?.pinRequired === true || result?.status === 'pin_required') return showPin();
     }
     const session = await api.get('/session');
     if (session?.pinRequired === true || session?.status === 'pin_required') return showPin();
     await loadGallery();
   } catch (error) {
+    if (!['network_error','timeout'].includes(error?.code)) pendingToken = null;
     showMessage(stateForError(error));
   }
 }
@@ -328,7 +330,7 @@ function renderExpiry() {
   // Encerra a sala quando o prazo passar com a página aberta.
   const ms = parseDate(gallery.event.expiresAt).getTime() - Date.now();
   if (ms <= 0) return showMessage('expired');
-  if (ms < 2 ** 31 - 1) expiryTimer = setTimeout(() => { stopPlayer(); showMessage('expired'); }, ms);
+  expiryTimer = setTimeout(() => { if (Date.now() >= parseDate(gallery.event.expiresAt).getTime()) { stopPlayer(); showMessage('expired'); } else renderExpiry(); }, Math.min(ms, 2 ** 31 - 2));
 }
 
 function renderReels() {
@@ -553,4 +555,4 @@ async function init() {
   boot();
 }
 
-init();
+if (typeof document !== 'undefined') init();

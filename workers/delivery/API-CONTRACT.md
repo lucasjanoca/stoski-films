@@ -44,7 +44,9 @@ Envie `Authorization: Bearer <access_token Supabase>` em cada requisição. O se
 | POST `/admin/events` | `{title,clientName,clientEmail?}` | Evento com expiração inicial em 90 dias |
 | PATCH `/admin/events/:id` | `{title?,expiresAt?}`, ao menos um campo, proprietário | Evento atualizado |
 | DELETE `/admin/events/:id` | Proprietário | Evento com `deleting:true`; acesso encerrado e limpeza agendada |
-| GET `/admin/events/:id/files` | ID de evento | Até 500 itens `{...File,state}` |
+| GET `/admin/events/:id/files` | ID de evento | Até 500 itens `{...File,state,title}` |
+| GET `/admin/events/:id/links` | ID de evento | Metadados `{id,expires_at,revoked_at,require_pin}`; nunca inclui hashes ou tokens |
+| GET `/admin/activity` | `?event_id=<UUID>&limit=100` opcional | Até 200 registros de auditoria `{id,event_id,type,at}` |
 | POST `/admin/events/:id/links` | `{expiresAt?,pin?}`, expiração até a do evento | `{id,token,expiresAt}`, token disponível nesta resposta |
 | POST `/admin/links/:id/revoke` | Sem corpo | `{revoked:true}` |
 | POST `/admin/uploads/init` | `{eventId,filmId?,title?,kind,name,mime,bytes}`; informe `title` para novo filme | `{...File,partSize,expiresAt,state}`; use `id` como ID do upload |
@@ -55,7 +57,7 @@ Envie `Authorization: Bearer <access_token Supabase>` em cada requisição. O se
 | DELETE `/admin/files/:id` | Proprietário, arquivo pronto | `{scheduled:true}` |
 | GET `/admin/storage` | Nenhuma | `{limitBytes,committedBytes,reservedBytes}` |
 
-Eventos administrativos usam `id,title,client_id,expires_at,deleting,warned_at`. Estados de arquivo são `reserved`, `uploading`, `completing`, `ready` e `deleting`. Nomes e títulos têm até 200 caracteres. MIME aceita `video/mp4`, `video/webm`, `video/quicktime` e `application/octet-stream`. A versão web aceita MP4 e WebM. A API recebe as versões já codificadas.
+Eventos administrativos usam `id,title,client_id,expires_at,deleting,warned_at`; a listagem também inclui `client_name,client_email`. A criação usa validade inicial de 90 dias. Edição de título e validade é reservada ao proprietário. Campos extras sem persistência (telefone, local, mensagem, data do evento e rótulo de link) ficam indisponíveis no ambiente real. Estados de arquivo são `reserved`, `uploading`, `completing`, `ready` e `deleting`. Nomes e títulos têm até 200 caracteres. MIME aceita `video/mp4`, `video/webm`, `video/quicktime` e `application/octet-stream`. A versão web aceita MP4 e WebM. A API recebe as versões já codificadas.
 
 ### Multipart
 
