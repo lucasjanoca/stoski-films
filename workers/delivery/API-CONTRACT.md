@@ -16,7 +16,7 @@ Use `credentials: "same-origin"`. Entregue links com o token no fragmento da URL
 | GET `/gallery` | Cookie verificado | `{event:{id,title,expiresAt},films:[{id,title}],files:[File]}` |
 | GET `/files/:id/play` | Cookie verificado e Range opcional | Corpo binário da versão web, `200` ou `206` |
 | GET `/files/:id/download` | Cookie verificado e Range opcional | Corpo binário com `Content-Disposition: attachment`, `200` ou `206` |
-| GET `/archive` | Cookie verificado | `501 ARCHIVE_DISABLED` |
+| GET `/archive` | Cookie verificado | ZIP64 STORE por fluxo de originais, sem Range. Máximo de 20 arquivos e 1 MiB de dados no total |
 
 `File` tem `{id,filmId,kind,name,mime,bytes}`. `kind` é `web` ou `original`. Para Range de intervalo único, envie `Range: bytes=0-1048575`. A resposta inclui `Accept-Ranges: bytes`, `Content-Length` e, para `206`, `Content-Range`. Intervalo inválido ou múltiplo retorna `416` sem corpo com `Content-Range: bytes */<tamanho>`. Cada nova requisição verifica a sessão, o link, a validade do evento e a associação do arquivo ao evento. Revogação afeta novas requisições. Um stream já autorizado pode terminar e o arquivo baixado pode ser copiado.
 
@@ -80,7 +80,7 @@ Eventos administrativos usam `id,title,client_id,expires_at,deleting,warned_at`;
 | 416 | Range inválido, resposta vazia com Content-Range |
 | 422 | `SIZE_MISMATCH` |
 | 429 | `RATE_LIMITED` |
-| 501 | `ARCHIVE_DISABLED` |
+| 413 | `ARCHIVE_TOO_LARGE` acima do limite do ZIP. Use download individual |
 | 503 | `DATABASE_UNAVAILABLE`, `SERVICE_UNAVAILABLE` |
 
 Cinco erros de PIN bloqueiam o link. Revogue e gere um novo quando autorizado. O controle por IP limita troca e verificação a 40 tentativas por minuto. O binding opcional de rate limit permite limitar também os demais endpoints na borda.

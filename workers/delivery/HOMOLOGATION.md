@@ -1,4 +1,6 @@
-# Homologação Stoski Delivery
+# Histórico de homologação Stoski Delivery
+
+Registro anterior à consolidação. A URL atual do Worker de homologação aponta ao InfoTech Identity, sem chave de serviço. Não execute o teste autenticado de storage nem instale chaves de produção nele. Consulte [o estado atual](RELEASE-CHECKLIST.md).
 
 - API de homologação em `https://stoski-delivery-homolog.lucas-janoca.workers.dev/api/delivery/v1`.
 - Projeto Supabase `Stoski Delivery Homolog`, referência `xfqotwrvhjqyarkfwhpf`, na organização Free do CMS. As três migrations foram aplicadas neste projeto.
@@ -22,7 +24,7 @@ No Supabase hospedado, foram exercitados login, verificação TOTP, recusa de c�
 
 Workers Free publica 100 mil requisições diárias, 10 ms de CPU por invocação e 128 MB por isolate. O tráfego Range compartilha a franquia de requisições. Tempo HTTP observado inclui rede e proxy e não prova orçamento de CPU ou memória. Antes de oferecer a capacidade comercial, meça CPU, erros, requisições, concorrência e comportamento do cron com o fluxo completo.
 
-O ZIP64 segue em `501 ARCHIVE_DISABLED`. Um stream ZIP64 sem compressão pode usar um descritor após cada entrada, mas fazer busca arbitrária com Range requer conhecer offsets, tamanhos e CRC32. O upload atual valida MD5 por parte e não produz um índice ZIP nem o CRC32 das entradas. Varrer os originais durante cada download ou retomada aumentaria CPU, leituras R2 e tempo, sem medição que sustente a franquia. Para entrega inicial, use os downloads individuais com Range. Uma versão futura pode calcular e validar CRC32 no envio e montar um índice virtual, sujeita a testes antes de habilitar.
+Na homologação original, o ZIP64 estava em `501 ARCHIVE_DISABLED`. Um stream ZIP64 sem compressão pode usar um descritor após cada entrada, mas fazer busca arbitrária com Range requer conhecer offsets, tamanhos e CRC32. O upload atual valida MD5 por parte e não produz um índice ZIP nem o CRC32 das entradas. Varrer os originais durante cada download ou retomada aumentaria CPU, leituras R2 e tempo, sem medição que sustente a franquia. Para entrega inicial, use os downloads individuais com Range. Uma versão futura pode calcular e validar CRC32 no envio e montar um índice virtual, sujeita a testes antes de habilitar.
 
 ## Estimativa de custos em 2027
 

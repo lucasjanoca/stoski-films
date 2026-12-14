@@ -2,9 +2,11 @@
 
 ## Estado dos recursos
 
+Para a implantação atual, siga [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md). Os passos de banco descartável abaixo não se aplicam ao Identity existente. A função privada de ativação gradual existe no ambiente reproduzido pelas migrations históricas, não no Identity.
+
 O projeto Supabase do CMS é compartilhado com outros sites e estava saudável na consulta. As tabelas Stoski existentes tinham RLS ativo. O bucket `stoski-media` serve mídia pública do CMS. A migration versiona suas políticas e restringe a listagem via Storage aos administradores. Os URLs públicos existentes continuam servindo mídia.
 
-O bucket R2 `stoski-films-privado` existe. A API Cloudflare confirmou `r2.dev` desabilitado, nenhum domínio customizado, CORS ausente, expiração em 90 dias para chaves `filmes/` e abort automático para multipart incompleto com sete dias. O backend cria objetos sob `delivery/v1/`, que fica fora da regra antiga de expiração. A autorização e a data de exclusão vêm do banco. A regra existente de abort é uma proteção para multipart órfão, inclusive em caso de falha entre criar o upload e salvar seu ID.
+O bucket R2 `stoski-films-privado` existe. A API Cloudflare confirmou `r2.dev` desabilitado, nenhum domínio customizado, CORS PUT limitado ao domínio oficial, expiração em 90 dias para chaves `filmes/` e abort automático para multipart incompleto com sete dias. O backend cria objetos sob `delivery/v1/`, que fica fora da regra antiga de expiração. A autorização e a data de exclusão vêm do banco. A regra existente de abort é uma proteção para multipart órfão, inclusive em caso de falha entre criar o upload e salvar seu ID.
 
 O projeto Pages `stoski2026` existe, com `main` como branch de produção e endereço `stoski2026.pages.dev`. O conector não retornou vínculo de origem Git para esse projeto. O repositório tem workflow de GitHub Pages em `main`. Uma consulta HTTPS ao `admin.html` publicado não apresentou `X-Frame-Options` nem CSP HTTP com `frame-ancestors`. A CSP no HTML e a presença de `_headers` no repositório não aplicam a proteção contra enquadramento no host atual.
 
@@ -28,7 +30,7 @@ A exclusão agendada revoga a seleção imediatamente e mantém a reserva até a
 
 ## Uso e limites
 
-O Workers Free documenta 100 mil requisições/dia, até 10 ms de CPU por requisição e por cron e 128 MB por isolate. Cada pedido de reprodução ou intervalo conta como requisição. O multipart evita encaminhar filmes pelo Worker. O streaming individual usa o corpo do R2 diretamente. A rota de ZIP retorna 501. ZIP64 exigiria calcular metadados e CRC32 em streaming ou pré-computá-los, controlar memória e CPU também na retomada e verificar revogação entre requisições. A validação com arquivos representativos e métricas da Cloudflare continua necessária antes de habilitá-lo. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/)
+O Workers Free documenta 100 mil requisições/dia, até 10 ms de CPU por requisição e por cron e 128 MB por isolate. Cada pedido de reprodução ou intervalo conta como requisição. O multipart evita encaminhar filmes pelo Worker. O streaming individual usa o corpo do R2 diretamente. O ZIP64 privado usa STORE por fluxo e CRC por entrada, com nova autorização entre arquivos. Mantenha o limite de 1 MiB e 20 originais até medir CPU, memória, subrequisições e interrupções no Worker. O ZIP da demonstração não exercita essa rota. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/)
 
 R2 Standard inclui 10 GB-mês, um milhão de operações Classe A e dez milhões Classe B no nível gratuito mensal. Preços acima da franquia incluem USD 4,50 por milhão Classe A e USD 0,36 por milhão Classe B, com egress direto gratuito. Para 1.000 GB mantidos por um mês inteiro, estime USD 14,85 a USD 0,015/GB-mês ou USD 18,32 a USD 0,0185/GB-mês, antes de operações e impostos e desde que os 10 GB gratuitos estejam disponíveis na conta. A Cloudflare anunciou o aumento em 1º de janeiro de 2027 para novas assinaturas sob demanda e em 15 de março de 2027 para as existentes. Confirme a franquia compartilhada antes de operar. [Preços R2](https://developers.cloudflare.com/r2/pricing/)
 

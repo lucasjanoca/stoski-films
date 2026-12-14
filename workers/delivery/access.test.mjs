@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import worker, { parseRange } from './index.mjs';
 import { digest } from './s3.mjs';
+import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from '@zip.js/zip.js/index-native.js';
 
 const origin = 'https://preview.example';
 const prefix = '/api/delivery/v1';
@@ -22,6 +23,7 @@ const env = { SUPABASE_URL: 'https://db.example', SUPABASE_PUBLISHABLE_KEY:'fixt
   MEDIA: { async get(key, { range } = {}) {
     assert.equal(key, file.object_key);
     const data = new Uint8Array([1,2,3,4]);
+    if (file.kind === 'original') return {size: data.length, body:new Blob([data]).stream()};
     return { body: range ? data.slice(range.offset, range.offset + range.length) : data };
   }} };
 const realFetch = globalThis.fetch;
@@ -127,6 +129,28 @@ test('IDOR bloqueia outro evento e Range transmite somente bytes pedidos', async
   assert.equal((await call('/files/' + fileId + '/play', { token: good, headers: { Range: 'bytes=0-0' } })).status, 206);
   assert.equal((await call('/archive', { token: good })).status, 404);
   session.link.event.id = eventA;
+});
+
+test('rota de ZIP usa só originais do evento autorizado e bloqueia revogação', async () => {
+  file.kind = 'original';
+  try {
+    await expect('/archive', 404, 'NOT_FOUND', { token:good });
+    session.link.event.id = eventB;
+    const res = await call('/archive', { token:good });
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('Content-Type'),'application/zip');
+    const zip = new ZipReader(new Uint8ArrayReader(new Uint8Array(await res.arrayBuffer())), {useWebWorkers:false});
+    const entries = await zip.getEntries();
+    assert.equal(entries.length,1);
+    assert.deepEqual([...await entries[0].getData(new Uint8ArrayWriter(), {checkSignature:true})], [1,2,3,4]);
+    await zip.close();
+    session.link.revoked_at = end;
+    await expect('/archive', 401, 'SESSION_INVALID', { token:good });
+  } finally {
+    session.link.revoked_at = null;
+    session.link.event.id = eventA;
+    file.kind = 'web';
+  }
 });
 
 test('API administrativa rejeita AAL1 e impede escalada de editor', async () => {

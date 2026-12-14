@@ -1,5 +1,7 @@
 # Auditoria de segurança — 14/12/2026
 
+Registro anterior à consolidação. A situação atual das 12 tabelas e dos controles de produção está em [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+
 Escopo: branch de integração da Stoski Films, Worker de homologação, Supabase isolado e inspeção somente leitura do CMS de produção.
 
 **Alterações:** MFA obrigatório no CMS de homologação (verificado um proprietário com TOTP antes da ativação); bucket público de mídia institucional limitado pelo servidor a 50 MiB e MIME permitidos; bloqueio de origem externa e Sec-Fetch-Site cross-site na API, exigência de HTTPS, falha fechada sem credenciais, registro sanitizado de rejeições, prevenção de envios duplicados no login, mensagens genéricas, lista MIME exata e empacotamento estático somente de arquivos rastreados e permitidos. A chave publicável permanece no navegador por design, sem permissão sobre dados privados.
