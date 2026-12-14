@@ -144,7 +144,7 @@ export function validateForm(formData, rules) {
 }
 
 // Responsiveness check
-export function checkResponsiveness() {
+export function checkResponsiveness(document = globalThis.document) {
   const issues = [];
 
   // Check if meta viewport is present

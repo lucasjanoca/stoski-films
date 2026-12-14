@@ -9,7 +9,7 @@ const session = '20000000-0000-4000-8000-000000000000';
 const editor = '30000000-0000-4000-8000-000000000000';
 before(async () => {
   await db.exec(await readFile(new URL('./test/supabase-fixture.sql', import.meta.url), 'utf8'));
-  for (const migration of ['20261209060900_stoski_cms_baseline.sql', '20261209061000_stoski_cms_security.sql', '20261209061100_stoski_delivery.sql']) {
+  for (const migration of ['20261209060900_stoski_cms_baseline.sql', '20261209061000_stoski_cms_security.sql', '20261209061100_stoski_delivery.sql', '20261214212232_stoski_release_authorization.sql']) {
     await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'));
   }
   await db.exec(`
@@ -58,6 +58,19 @@ test('MFA valida AAL, fator verificado e sessão pertencente ao administrador', 
     await claims(tx, 'authenticated', user, 'aal2');
     assert.equal((await tx.query('select * from storage.objects')).rows.length, 1);
   });
+  for (const change of [
+    "update auth.sessions set not_after=now()-interval '1 minute'",
+    "update auth.users set banned_until=now()+interval '1 hour'",
+    "update auth.users set deleted_at=now()",
+    "update auth.users set is_anonymous=true",
+  ]) {
+    await db.transaction(async tx => {
+      await tx.exec(change);
+      await claims(tx, 'authenticated', user, 'aal2');
+      assert.equal((await tx.query('select public.stoski_delivery_admin() as role')).rows[0].role, null);
+      await tx.rollback();
+    });
+  }
   await assert.rejects(db.query("update public.stoski_admins set active=false where role='owner'"), { code: 'P0001' });
 });
 

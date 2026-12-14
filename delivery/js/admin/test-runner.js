@@ -23,8 +23,8 @@ function addTest(name, result, exitCode = 0, category = 'general') {
   const testEntry = {
     name,
     category,
-    passed: result ? true : false,
-    failed: result ? false : true,
+    passed: result === true,
+    failed: result === false,
     blocked: result === 'blocked',
     exitCode,
     timestamp: new Date().toISOString()
@@ -33,7 +33,10 @@ function addTest(name, result, exitCode = 0, category = 'general') {
 
   if (result === true) {
     testResults.passed++;
-  } else if (result === 'blocked' || result === false) {
+  } else if (result === 'blocked') {
+    testResults.blocked++;
+    testResults.exitCode = 1;
+  } else if (result === false) {
     testResults.failed++;
     if (exitCode !== 0) testResults.exitCode = exitCode;
   } else {
@@ -221,9 +224,9 @@ function runAdminTests() {
     console.log(`${formErrors instanceof Array ? 'PASS' : 'FAIL'}: Form validation runs`);
 
     // Test 4: Check responsiveness
-    const respIssues = checkResponsiveness();
-    addTest('Responsiveness check runs', respIssues instanceof Array, respIssues instanceof Array ? 0 : 1, 'admin');
-    console.log(`${respIssues instanceof Array ? 'PASS' : 'FAIL'}: Responsiveness check runs`);
+    const respIssues = checkResponsiveness({ querySelector: () => null, querySelectorAll: () => [] });
+    addTest('Missing viewport and controls detected', respIssues.length === 2, respIssues.length === 2 ? 0 : 1, 'admin');
+    console.log(`${respIssues.length === 2 ? 'PASS' : 'FAIL'}: Missing viewport and controls detected`);
   } catch (e) {
     addTest('Admin tests', 'blocked', 1, 'admin');
     console.log('BLOCKED: Admin tests - require module');
@@ -305,8 +308,7 @@ function main() {
   console.log('========================================');
 
   // Write results to file
-  const resultsPath = path.join(__dirname, 'test-results.json');
-  fs.writeFileSync(resultsPath, JSON.stringify(testResults, null, 2));
+  if (process.env.STOSKI_TEST_RESULTS) fs.writeFileSync(process.env.STOSKI_TEST_RESULTS, JSON.stringify(testResults, null, 2));
 
   // Exit with appropriate code
   process.exit(testResults.exitCode === 0 && testResults.failed === 0 && testResults.blocked === 0 ? 0 : 1);

@@ -33,9 +33,11 @@ jobs:
         run: |
           find delivery/js -name '*.js' ! -name 'test*' -print0 | xargs -0 -n1 node --check
           node --test delivery/tests/contract.test.mjs
+          node delivery/js/admin/test-runner.js
+          node delivery/js/admin/test_md5_b64.js
       - name: Install browser test dependencies
         run: |
-          npm install --prefix "$RUNNER_TEMP/delivery-browser" --save-exact --ignore-scripts --no-audit --no-fund playwright@1.51.1
+          npm install --prefix "$RUNNER_TEMP/delivery-browser" --save-exact --ignore-scripts --no-audit --no-fund playwright@1.66.0
           "$RUNNER_TEMP/delivery-browser/node_modules/.bin/playwright" install --with-deps chromium
           curl -fLsS --retry 3 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js' -o "$RUNNER_TEMP/supabase.js"
           echo "NODE_PATH=$RUNNER_TEMP/delivery-browser/node_modules" >> "$GITHUB_ENV"

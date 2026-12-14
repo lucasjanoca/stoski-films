@@ -7,6 +7,7 @@
 //           SHOTS=/pasta para salvar capturas de tela.
 
 import http from 'node:http';
+import { tmpdir } from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -470,8 +471,9 @@ async function adminTests() {
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
     await page.waitForSelector('.film-list');
     // Arquivo real em disco: mantém a mesma data de modificação entre as duas seleções.
-    const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'dl-resume-'));
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'dl-resume-'));
     const f = path.join(dir, 'Filme-original.mp4');
+    try {
     fs.writeFileSync(f, Buffer.alloc(12 * 1024 * 1024, 7));
     await page.setInputFiles('#file-input-ev1', f);
     await page.click('.upload .upload-actions .btn-gold');
@@ -492,6 +494,7 @@ async function adminTests() {
     });
     const requested = db.calls.filter(c => c.key === 'POST /admin/uploads/u1/parts').slice(-2).map(c => c.body.partNumber);
     assert(!requested.includes(1), 'parte 1 não foi pedida novamente: ' + requested);
+    } finally { fs.rmSync(f, { force: true }); fs.rmdirSync(dir); }
     await close(page);
   });
 
@@ -674,7 +677,7 @@ async function demoShots() {
   });
 }
 
-browser = await chromium.launch();
+browser = await chromium.launch({ executablePath: process.env.STOSKI_CHROME || undefined });
 try {
   await clientTests();
   await adminTests();

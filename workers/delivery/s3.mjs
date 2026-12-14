@@ -11,6 +11,8 @@ export async function hmac(key, value) {
 }
 
 async function signedUrl(env, file, method, params, extraHeaders, now = new Date()) {
+  if (![env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_KEY, env.R2_ACCOUNT_ID, env.R2_BUCKET_NAME]
+    .every(value => typeof value === 'string' && value.trim())) throw new Error('R2 signer unavailable');
   const host = env.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com';
   const path = '/' + [env.R2_BUCKET_NAME, ...file.object_key.split('/')].map(encode).join('/');
   const timestamp = now.toISOString().replace(/[:-]|\.\d{3}/g, '');

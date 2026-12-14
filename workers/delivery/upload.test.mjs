@@ -91,4 +91,7 @@ test('multipart interrompido pode listar partes, retomar, concluir e cancelar', 
   assert.equal((await call(id + '/abort', undefined, 'POST')).status, 200);
   assert.equal(aborted, true);
   assert.equal((await call(id)).status, 404);
+  env.MEDIA.createMultipartUpload = async () => { throw Error('offline'); };
+  assert.equal((await call('init', init)).status, 503);
+  assert.equal(file, null, 'falha inicial do R2 libera a reserva');
 });

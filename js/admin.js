@@ -492,6 +492,7 @@
       setAuthStatus('Não foi possível consultar o MFA. Saia e tente novamente.', 'error');
       return false;
     }
+    dialog.returnValue = '';
     let factor = factors.data.totp.find(item => item.status === 'verified');
     setup.hidden = Boolean(factor);
     secret.textContent = '';
@@ -512,12 +513,12 @@
       setup.onclick = async () => {
         setup.disabled = true;
         try {
-          const stale = factors.data.all.filter(item => item.factor_type === 'totp' && item.status === 'unverified');
+          const stale = factors.data.all.filter(item => item.factor_type === 'totp' && item.status === 'unverified' && item.friendly_name === 'Stoski Films');
           for (const item of stale) {
             const { error } = await client.auth.mfa.unenroll({ factorId: item.id });
             if (error) throw error;
           }
-          const result = await client.auth.mfa.enroll({ factorType: 'totp', issuer: 'Stoski Films' });
+          const result = await client.auth.mfa.enroll({ factorType: 'totp', issuer: 'Stoski Films', friendlyName: 'Stoski Films' });
           if (result.error) throw result.error;
           factor = result.data;
           if (!dialog.open) return;
@@ -541,6 +542,8 @@
         try {
           const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.value });
           if (error) throw error;
+          const assurance = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (assurance.error || assurance.data?.currentLevel !== 'aal2') throw new Error('MFA');
           if (dialog.open) dialog.close('verified');
         } catch {
           status.textContent = 'Código inválido ou expirado. Aguarde o próximo código e tente novamente.';

@@ -108,7 +108,7 @@ function database(env) {
     if (user || key?.startsWith('eyJ')) requestHeaders.Authorization = 'Bearer ' + (user || key);
     const url = new URL(env.SUPABASE_URL + '/rest/v1/' + name);
     url.search = new URLSearchParams(query);
-    const res = await fetch(url, { method, headers: requestHeaders, body: JSON.stringify(payload) });
+    const res = await fetch(url, { redirect: 'error', method, headers: requestHeaders, body: JSON.stringify(payload) });
     if (!res.ok) {
       if (user && [401, 403].includes(res.status)) throw new ApiError(401, 'ADMIN_AUTH_REQUIRED');
       if (res.status === 413) throw new ApiError(413, 'QUOTA_EXCEEDED');
@@ -239,11 +239,17 @@ async function uploads(request, db, env, uploadId, action) {
       label: data.filmId ? '' : label(data.title), file_kind: data.kind,
       file_name: label(data.name), file_mime: data.mime, file_bytes: data.bytes,
     });
-    const upload = await env.MEDIA.createMultipartUpload(file.object_key, { httpMetadata: { contentType: file.mime } });
-    const started = await updateFile(db, file, 'reserved', { state: 'uploading', upload_id: upload.uploadId });
-    if (!started) {
-      await upload.abort();
-      throw new ApiError(409, 'UPLOAD_STATE');
+    let upload, started;
+    try {
+      upload = await env.MEDIA.createMultipartUpload(file.object_key, { httpMetadata: { contentType: file.mime } });
+      started = await updateFile(db, file, 'reserved', { state: 'uploading', upload_id: upload.uploadId });
+      requireValue(started, 409, 'UPLOAD_STATE');
+    } catch (cause) {
+      // Never remove a reservation that another request has already advanced.
+      // A failed abort leaves the reservation for cron and the R2 lifecycle rule.
+      if (upload) await upload.abort();
+      await db(table('files'), { id: eq(file.id), state: 'eq.reserved' }, 'DELETE');
+      throw cause;
     }
     return ok({ ...publicFile(started), partSize, expiresAt: started.expires_at, state: started.state });
   }
@@ -372,6 +378,7 @@ async function admin(request, db, env, url, path) {
       requireValue(live(expires) && Date.parse(expires) <= Date.parse(event.expires_at));
       requireValue(data.pin === undefined || typeof data.pin === 'string' && /^\d{6,12}$/.test(data.pin));
       requireValue(data.require_pin !== true || typeof data.pin === 'string');
+      if (data.pin) requireValue(env.PIN_PEPPER?.trim(), 503, 'SERVICE_UNAVAILABLE');
       const link = crypto.randomUUID();
       const secret = random();
       await db(table('links'), {}, 'POST', { id: link, event_id: target, expires_at: expires,

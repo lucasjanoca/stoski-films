@@ -34,6 +34,9 @@ test('admin contract: client fields, PIN enforcement, sanitized link listing, au
   assert.deepEqual(res.body.data,[{id:linkId,expires_at:expires,revoked_at:null,require_pin:true}]);
   res=await call('/admin/activity?event_id='+eventId);
   assert.equal(res.body.data[0].type,'link_created');
+  delete env.PIN_PEPPER;
+  res=await call('/admin/events/'+eventId+'/links','POST',{pin:'123456'});
+  assert.equal(res.status,503);
   role=null;
   res=await call('/admin/events/'+eventId+'/links');assert.equal(res.status,403);
   res=await call('/admin/activity');assert.equal(res.status,403);

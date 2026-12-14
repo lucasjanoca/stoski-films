@@ -1,6 +1,6 @@
 // Links mission - V8 mandate
 // Handles link creation, expiry, revocation, and copy functionality
-// Integrated with PIN validation
+import { validatePin, isPinExpired } from './pin.js';
 
 // State for managed links
 let linksState = {
@@ -66,7 +66,7 @@ export function revokeLink(linkId) {
 // Set the current PIN for the session
 export function setCurrentPin(pin) {
   if (validatePin(pin)) {
-    currentPIN = pin;
+    linksState.currentPIN = pin;
     return true;
   }
   return false;
@@ -74,10 +74,10 @@ export function setCurrentPin(pin) {
 
 // Get current PIN
 export function getCurrentPin() {
-  return currentPIN;
+  return linksState.currentPIN;
 }
 
 // Clear current PIN
 export function clearCurrentPin() {
-  currentPIN = null;
+  linksState.currentPIN = null;
 }
