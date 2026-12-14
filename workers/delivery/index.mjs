@@ -16,10 +16,13 @@ const headers = {
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Referrer-Policy': 'no-referrer',
   'Strict-Transport-Security': 'max-age=31536000',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
 };
 
 const messages = {
   INVALID_REQUEST: 'Revise os campos da requisição.',
+  HTTPS_REQUIRED: 'Use uma conexão HTTPS.',
+  ORIGIN_DENIED: 'Origem da requisição não autorizada.',
   INVALID_JSON: 'O corpo precisa conter um objeto JSON válido.',
   LINK_INVALID: 'Link indisponível ou expirado.',
   SESSION_REQUIRED: 'Abra um link privado para iniciar a sessão.',
@@ -100,6 +103,7 @@ async function body(request) {
 function database(env) {
   return async (name, query = {}, method = 'GET', payload, user) => {
     const key = user ? env.SUPABASE_PUBLISHABLE_KEY : env.SUPABASE_SERVICE_KEY;
+    requireValue(typeof key === 'string' && key.length > 0 && typeof env.SUPABASE_URL === 'string' && /^https:\/\/[a-z0-9.-]+$/.test(env.SUPABASE_URL), 503, 'DATABASE_UNAVAILABLE');
     const requestHeaders = { apikey: key, 'Content-Type': 'application/json', Prefer: 'return=representation' };
     if (user || key?.startsWith('eyJ')) requestHeaders.Authorization = 'Bearer ' + (user || key);
     const url = new URL(env.SUPABASE_URL + '/rest/v1/' + name);
@@ -147,6 +151,7 @@ async function getSession(request, db, pending = false) {
 
 async function access(request, url, route, db, env) {
   requireValue(request.headers.get('Origin') === url.origin, 403, 'ORIGIN_DENIED');
+  requireValue(typeof env.PIN_PEPPER === 'string' && env.PIN_PEPPER.length > 0, 503, 'SERVICE_UNAVAILABLE');
   const fingerprint = hex(await hmac(env.PIN_PEPPER, request.headers.get('CF-Connecting-IP') || 'local'));
   requireValue(await db(rpc('attempt'), {}, 'POST', { key: fingerprint }), 429, 'RATE_LIMITED');
   const data = await body(request);
@@ -398,7 +403,12 @@ async function admin(request, db, env, url, path) {
 async function dispatch(request, env) {
   const url = new URL(request.url);
   requireValue(url.pathname.startsWith(base + '/'), 404, 'NOT_FOUND');
+  requireValue(url.protocol === 'https:', 400, 'HTTPS_REQUIRED');
+  const origin = request.headers.get('Origin');
+  requireValue(!origin || origin === url.origin, 403, 'ORIGIN_DENIED');
+  requireValue(request.headers.get('Sec-Fetch-Site') !== 'cross-site', 403, 'ORIGIN_DENIED');
   const path = url.pathname.slice(base.length + 1).split('/');
+  requireValue(path.every(x => x.length > 0 && x.length <= 200) && path.length <= 5, 404, 'NOT_FOUND');
   const db = database(env);
   if (env.REQUEST_LIMITER) {
     const source = request.headers.get('CF-Connecting-IP') || 'local';
@@ -487,6 +497,8 @@ export default {
     try { return await dispatch(request, env); }
     catch (cause) {
       const error = cause instanceof ApiError ? cause : new ApiError(503, 'SERVICE_UNAVAILABLE');
+      // Structured security events: no credentials, request bodies, raw URLs, IPs or personal data.
+      if ([401,403,429].includes(error.status)) console.warn(JSON.stringify({event:'delivery_security_rejection',area:path.startsWith(base+'/admin')?'admin':'client',status:error.status,code:error.code,at:new Date().toISOString()}));
       return Response.json({ error: { code: error.code, message: error.message } }, { status: error.status, headers });
     }
   },

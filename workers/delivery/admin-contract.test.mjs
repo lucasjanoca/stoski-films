@@ -20,7 +20,7 @@ test('admin contract: client fields, PIN enforcement, sanitized link listing, au
     if(table==='stoski_delivery_audit')return Response.json(options.method==='POST'?[]:[{id:1,event_id:eventId,action:'link_created',occurred_at:expires}]);
     throw Error(table);
   });
-  const env={SUPABASE_URL:'https://db.example',PIN_PEPPER:'fixture-only'};
+  const env={SUPABASE_URL:'https://db.example',SUPABASE_PUBLISHABLE_KEY:'fixture',SUPABASE_SERVICE_KEY:'fixture',PIN_PEPPER:'fixture-only'};
   async function call(path,method='GET',body){
     const response=await worker.fetch(new Request('https://preview.example/api/delivery/v1'+path,{method,headers:{Authorization:'Bearer test.jwt','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),env);
     return {status:response.status,body:await response.json()};

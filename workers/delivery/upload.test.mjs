@@ -13,7 +13,7 @@ test('multipart interrompido pode listar partes, retomar, concluir e cancelar', 
   let object;
   let partStored = false;
   let aborted = false;
-  const env = { SUPABASE_URL: 'https://db.example', R2_ACCOUNT_ID: 'preview-account', R2_BUCKET_NAME: 'private-test',
+  const env = { SUPABASE_URL: 'https://db.example', SUPABASE_PUBLISHABLE_KEY:'fixture', SUPABASE_SERVICE_KEY:'fixture', R2_ACCOUNT_ID: 'preview-account', R2_BUCKET_NAME: 'private-test',
     R2_ACCESS_KEY_ID: 'example-id', R2_SECRET_ACCESS_KEY: 'example-secret',
     MEDIA: {
       async createMultipartUpload(key) {

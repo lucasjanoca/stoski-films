@@ -375,17 +375,21 @@
     event.preventDefault();
     const email = q('#login-email').value.trim();
     const password = q('#login-password').value;
-    if (!email || !password) {
+    if (!email || !password || email.length > 254 || password.length > 1024 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setAuthStatus('Informe e-mail e senha.', 'error');
       return;
     }
+    const button = q('#login-form button[type="submit"]');
+    if (button?.disabled) return;
+    if (button) button.disabled = true;
     setAuthStatus('Entrando…');
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
-    if (error) {
-      setAuthStatus(authErrorMessage(error), 'error');
-      return;
-    }
-    if (data?.user) await enterWithUser(data.user);
+    try {
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
+      if (error) { setAuthStatus(error.status === 429 ? 'Muitas tentativas. Tente novamente mais tarde.' : 'Não foi possível entrar. Confira os dados e tente novamente.', 'error'); return; }
+      q('#login-password').value = '';
+      if (data?.user) await enterWithUser(data.user);
+    } catch (_) { setAuthStatus('Não foi possível conectar. Tente novamente.', 'error'); }
+    finally { if (button) button.disabled = false; }
   }
 
   function openPasswordDialog() {
@@ -1137,7 +1141,7 @@
   async function uploadFile(file, targetPath, objectMeta = null) {
     if (!file) return;
 
-    const isImage = file.type.startsWith('image/');
+    const isImage = ['image/jpeg','image/png','image/webp','image/avif'].includes(file.type);
     const isVideo = ['video/mp4', 'video/webm'].includes(file.type);
     if (!isImage && !isVideo) {
       showStatus('Formato não permitido. Use imagem, MP4 ou WebM.', 'error');

@@ -11,8 +11,15 @@ elif [[ -n "$mode" ]]; then
   exit 2
 fi
 out="$(mktemp -d "${TMPDIR:-/tmp}/stoski-static.XXXXXXXX")"
-cp -- *.html robots.txt sitemap.xml site.webmanifest _headers .nojekyll "$out/"
-cp -R -- assets css js "$out/"
+cp -- index.html portfolio.html servicos.html contato.html admin.html robots.txt sitemap.xml site.webmanifest _headers .nojekyll "$out/"
+# Only tracked, allowlisted static media and application files; never recursively copy local files.
+while IFS= read -r -d '' path; do
+  [[ -f "$path" && ! -L "$path" && "$path" != */.* ]] || continue
+  case "$path" in
+    assets/*.svg|assets/*.webp|assets/*.png|assets/*.jpg|assets/*.jpeg|assets/*.ico|assets/*.avif|assets/*.woff2|assets/*.mp4|assets/*.webm|css/*.css|js/admin.js|js/cms.js|js/main.js)
+      install -D -m 0644 -- "$path" "$out/$path";;
+  esac
+done < <(git ls-files -z -- assets css js)
 while IFS= read -r -d '' path; do
   [[ -f "$path" && ! -L "$path" ]] || continue
   case "$path" in

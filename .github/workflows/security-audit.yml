@@ -1,0 +1,53 @@
+name: Security audit and regression
+on:
+  push:
+    branches: [codex/integracao-claude-free-20261214, main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Scan complete reachable Git history (redacted)
+        run: python3 workers/delivery/security-scan.py
+      - name: Audit pinned backend development dependencies
+        working-directory: workers/delivery
+        run: npm ci --ignore-scripts && npm audit --audit-level=high
+      - name: Audit pinned browser Supabase SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdk-audit"
+          cd "$RUNNER_TEMP/sdk-audit"
+          npm init -y >/dev/null
+          npm install --package-lock-only --ignore-scripts --save-exact @supabase/supabase-js@2.120.0
+          npm audit --audit-level=high
+      - name: Negative security tests and existing suite
+        working-directory: workers/delivery
+        run: npm test
+      - name: Inspect actual staged static files
+        shell: bash
+        run: |
+          out="$(bash workers/delivery/stage-assets.sh)"
+          find "$out" -type f | wc -l
+          if find "$out" -type f | grep -E '(^|/)\.(env|git)(/|$|\.)|\.(pem|key|pfx|p12|sql|log)$|/tests/|/workers/'; then exit 1; fi
+          test -f "$out/delivery/index.html"
+          test -f "$out/assets/logo-mark.svg"
+      - name: Hosted negative checks (authorized isolated site only)
+        shell: bash
+        run: |
+          origin=https://stoski-delivery-homolog.lucas-janoca.workers.dev
+          for path in /.env /.git/config /workers/delivery/index.mjs /supabase/migrations/20261209061100_stoski_delivery.sql; do
+            status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$origin$path")
+            case "$status" in 401|403|404) ;; *) echo "Unexpected status $status for $path"; exit 1;; esac
+          done
+          status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$origin/api/delivery/v1/archive")
+          test "$status" = 401

@@ -18,7 +18,7 @@ const session = { verified: true, expires_at: end, link: {
 const link = { id: 'link', event_id: eventA, expires_at: end, revoked_at: null, event: session.link.event };
 const file = { id: fileId, event_id: eventB, state: 'ready', kind: 'web', mime: 'video/mp4',
   bytes: 4, object_key: 'private/object', name: 'filme.mp4' };
-const env = { SUPABASE_URL: 'https://db.example', PIN_PEPPER: 'test-key',
+const env = { SUPABASE_URL: 'https://db.example', SUPABASE_PUBLISHABLE_KEY:'fixture', SUPABASE_SERVICE_KEY:'fixture', PIN_PEPPER: 'test-key',
   MEDIA: { async get(key, { range } = {}) {
     assert.equal(key, file.object_key);
     const data = new Uint8Array([1,2,3,4]);
