@@ -56,6 +56,17 @@ async function newPage(opts = {}) {
   page.on('console', m => { if (m.type() === 'error' && !IGNORED.some(re => re.test(m.text()))) page.errors.push('console: ' + m.text()); });
   return page;
 }
+// Poll with direct DevTools evaluation, not Playwright's string-eval predicate.
+// Keeps the real application's strict CSP active during all tests.
+async function waitFor(page, predicate, arg, options = {}) {
+  const timeout = options.timeout ?? 10000;
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (await page.evaluate(predicate, arg)) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw new Error('Timed out waiting for ' + predicate.toString());
+}
 async function close(page) {
   const errors = page.errors;
   await page.context().close();
@@ -173,7 +184,7 @@ async function clientTests() {
     assert((await page.textContent('#pin-error')).includes('6 a 12'), 'validação local');
     await page.fill('#pin-input', '111111');
     await page.click('#pin-form button[type=submit]');
-    await page.waitForFunction(() => document.getElementById('pin-error').textContent.includes('2 tentativas'));
+    await waitFor(page, () => document.getElementById('pin-error').textContent.includes('2 tentativas'));
     await page.fill('#pin-input', '246810');
     await page.click('#pin-form button[type=submit]');
     await page.waitForSelector('#view-gallery:not([hidden])');
@@ -349,7 +360,7 @@ async function adminTests() {
     const db = adminDb();
     await adminApi(page, db);
     await page.goto(BASE + '/delivery/admin.html');
-    await page.waitForFunction(() => document.getElementById('gate-title').textContent.includes('Entre pelo painel'));
+    await waitFor(page, () => document.getElementById('gate-title').textContent.includes('Entre pelo painel'));
     eq(await page.getAttribute('#gate-actions a', 'href'), '../admin.html', 'link para o painel');
     eq(db.calls.length, 0, 'não chama a API sem sessão');
     await close(page);
@@ -361,7 +372,7 @@ async function adminTests() {
       const db = adminDb();
       await adminApi(page, db, { 'GET /admin/storage': () => fail(status, code) });
       await page.goto(BASE + '/delivery/admin.html');
-      await page.waitForFunction(t => document.getElementById('gate-title').textContent === t, text);
+      await waitFor(page, t => document.getElementById('gate-title').textContent === t, text);
       eq(db.calls[0].auth, 'Bearer test-admin-jwt', 'envia o JWT do Supabase como Bearer');
       await close(page);
     });
@@ -394,7 +405,7 @@ async function adminTests() {
     assert(await page.isHidden('#ev-expiry-chips'), 'validade inicial definida pelo servidor');
     await shot(page, 'admin-nova-entrega');
     await page.click('#event-submit');
-    await page.waitForFunction(() => location.hash === '#/entregas/ev9');
+    await waitFor(page, () => location.hash === '#/entregas/ev9');
     const call = db.calls.find(c => c.key === 'POST /admin/events');
     eq(call.body.clientName, 'Lia & Tomás', 'clientName');
     eq(call.body.title, 'Casamento civil', 'title');
@@ -416,7 +427,7 @@ async function adminTests() {
     eq(await page.inputValue('.upload input[id$="-title"]'), 'O filme', 'título sugerido');
     await page.selectOption('.upload select[id$="-film"]', 'film1');
     await page.click('.upload .upload-actions .btn-gold');
-    await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 });
+    await waitFor(page, () => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 });
     const init = db.calls.find(c => c.key === 'POST /admin/uploads/init').body;
     eq(init.bytes, 12 * 1024 * 1024, 'file_bytes');
     eq(init.kind, 'web', 'kind');
@@ -438,14 +449,14 @@ async function adminTests() {
     await page.waitForSelector('.film-list');
     await page.setInputFiles('#file-input-ev1', file('Filme-original.mp4', 12));
     await page.click('.upload .upload-actions .btn-gold');
-    await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'uploading');
-    await page.waitForFunction(() => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'));
+    await waitFor(page, () => document.querySelector('.upload')?.dataset.state === 'uploading');
+    await waitFor(page, () => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'));
     await page.click('.upload button:has-text("Pausar")');
-    await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'paused');
+    await waitFor(page, () => document.querySelector('.upload')?.dataset.state === 'paused');
     await shot(page, 'admin-upload-pausado');
     db.putDelay = {};
     await page.click('.upload button:has-text("Retomar")');
-    await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 });
+    await waitFor(page, () => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 });
     eq(db.puts.filter(n => n === 1).length, 1, 'parte 1 enviada uma única vez');
     eq(db.calls.filter(c => c.key.endsWith('/complete')).length, 1, 'complete chamado uma vez');
     await close(page);
@@ -464,7 +475,7 @@ async function adminTests() {
     fs.writeFileSync(f, Buffer.alloc(12 * 1024 * 1024, 7));
     await page.setInputFiles('#file-input-ev1', f);
     await page.click('.upload .upload-actions .btn-gold');
-    await page.waitForFunction(() => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'), null, { timeout: 10000 });
+    await waitFor(page, () => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'), null, { timeout: 10000 });
     db.uploads.u1.serverParts = [{ partNumber: 1, etag: '"etag-1"', bytes: 5 * 1024 * 1024 }];
     page.on('dialog', d => d.accept());
     db.putDelay = {};
@@ -476,7 +487,7 @@ async function adminTests() {
     await chooser.setFiles(f);
     const fp = await page.textContent('#toasts');
     assert(!fp.includes('mesmo arquivo'), 'arquivo recusado na retomada: ' + fp);
-    await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 }).catch(async () => {
+    await waitFor(page, () => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 }).catch(async () => {
       throw new Error('não concluiu; toasts: ' + await page.textContent('#toasts'));
     });
     const requested = db.calls.filter(c => c.key === 'POST /admin/uploads/u1/parts').slice(-2).map(c => c.body.partNumber);
@@ -493,11 +504,11 @@ async function adminTests() {
     await page.waitForSelector('.film-list');
     await page.setInputFiles('#file-input-ev1', file('Filme.mp4', 12));
     await page.click('.upload .upload-actions .btn-gold');
-    await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'uploading');
+    await waitFor(page, () => document.querySelector('.upload')?.dataset.state === 'uploading');
     await page.click('.upload button:has-text("Cancelar")');
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok');
-    await page.waitForFunction(() => !document.querySelector('.upload'), null, { timeout: 5000 });
+    await waitFor(page, () => !document.querySelector('.upload'), null, { timeout: 5000 });
     assert(db.calls.some(c => c.key === 'POST /admin/uploads/u1/abort'), 'abort chamado');
     await close(page);
   });
@@ -537,7 +548,7 @@ async function adminTests() {
     assert(!(await page.getAttribute('#lr-whatsapp', 'href')).includes('864210'), 'PIN não vai na mesma mensagem');
     await shot(page, 'admin-link-criado');
     await page.click('#link-result-dialog button[data-close]');
-    await page.waitForFunction(() => document.getElementById('lr-url').value === '', null, { timeout: 3000 });
+    await waitFor(page, () => document.getElementById('lr-url').value === '', null, { timeout: 3000 });
     const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
     assert(!stored.includes('secret_token_value'), 'token não persistido');
     await page.click('.link-row button:has-text("Revogar")');
@@ -558,7 +569,7 @@ async function adminTests() {
     await page.fill('#confirm-input', 'excluir');
     assert(await page.isEnabled('#confirm-ok'), 'habilitado após digitar');
     await page.click('#confirm-ok');
-    await page.waitForFunction(() => location.hash === '#/entregas');
+    await waitFor(page, () => location.hash === '#/entregas');
     assert(db.calls.some(c => c.key === 'DELETE /admin/events/ev2'), 'DELETE chamado');
     await close(page);
   });
@@ -570,7 +581,7 @@ async function adminTests() {
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev2');
     await page.waitForSelector('.expiry');
     await page.click('.expiry .chip:has-text("+30")');
-    await page.waitForFunction(() => document.querySelector('.toast'));
+    await waitFor(page, () => document.querySelector('.toast'));
     const patch = db.calls.find(c => c.key === 'PATCH /admin/events/ev2');
     const days = (new Date(patch.body.expiresAt) - Date.now()) / 86400000;
     assert(days > 33 && days < 36, 'nova validade ≈ 34 dias, obtido ' + days.toFixed(1));
