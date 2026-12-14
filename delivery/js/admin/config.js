@@ -8,8 +8,8 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_jALAHHuvrV5oxj2mugWTCQ_s
 // Rotas que ainda NÃO fazem parte do contrato acordado. Ficam desligadas até o backend confirmar.
 // Veja "Alterações propostas no contrato" em delivery/FRONTEND-HANDOFF.md.
 export const FEATURES = {
-  eventLinksList: false,  // GET  /admin/events/:id/links
-  activityLog: false,     // GET  /admin/activity?event_id=
+  eventLinksList: true,  // GET  /admin/events/:id/links
+  activityLog: true,     // GET  /admin/activity?event_id=
   sendCrc32: false        // campo opcional checksum_crc32 em POST /admin/uploads/:id/complete
 };
 

@@ -134,7 +134,7 @@ async function checkAccess() {
     state.storage = await api.get('/admin/storage');
   } catch (error) {
     if (error.status === 401 || error.code === 'unauthorized') return gate('Sessão expirada', 'Entre novamente pelo painel administrativo.', [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]);
-    if (error.status === 403 || error.code === 'forbidden') return gate('Acesso não autorizado', 'Sua conta não tem permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html' }, 'Voltar ao painel')]);
+    if (error.status === 403 || error.code === 'forbidden') return gate('Acesso não autorizado', 'Confirme o autenticador (MFA) no painel. Sua conta também precisa de permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html' }, 'Voltar ao painel')]);
     const notReady = error.code === 'not_found' || error.status === 404 || error.code === 'invalid_response';
     return gate(notReady ? 'Módulo de entregas ainda não conectado' : 'Não foi possível conectar',
       notReady ? 'A API de entregas ainda não está disponível neste ambiente. Nenhum dado foi alterado.' : errorText(error),
@@ -278,8 +278,8 @@ async function showOverview() {
   const stats = h('div', { class: 'stats' },
     stat('Entregas ativas', active.length),
     stat('Expiram em 7 dias', expiring.length, expiring.length ? 'warn' : ''),
-    stat('Arquivos guardados', files),
-    stat('Links ativos', links));
+    stat('Arquivos guardados', events.every(e => e.file_count != null) ? files : '—'),
+    stat('Links ativos', events.every(e => e.active_links != null) ? links : '—'));
 
   const expiringPanel = h('section', { class: 'panel', 'aria-labelledby': 'exp-h' },
     h('div', { class: 'panel-head' }, h('h2', { id: 'exp-h' }, 'Expirando em breve')),
@@ -336,8 +336,8 @@ function renderEventList() {
       h('strong', {}, ev.client_name || ev.title),
       h('span', {}, [ev.title, ev.event_date ? formatDate(ev.event_date, { day: '2-digit', month: 'short', year: 'numeric' }) : '', ev.location].filter(Boolean).join(' · '))),
     h('div', { class: 'event-row-meta' },
-      h('span', {}, plural(Number(ev.file_count) || 0, 'arquivo', 'arquivos')),
-      h('span', {}, formatBytes(Number(ev.total_bytes) || 0))),
+      h('span', {}, ev.file_count == null ? '— arquivos' : plural(Number(ev.file_count) || 0, 'arquivo', 'arquivos')),
+      h('span', {}, ev.total_bytes == null ? '—' : formatBytes(Number(ev.total_bytes)))),
     h('div', { class: 'event-row-exp' }, h('span', {}, 'Até ' + formatDate(ev.expires_at, { day: '2-digit', month: 'short', year: 'numeric' })), statusPill(ev)))));
   announce(plural(filtered.length, 'entrega encontrada', 'entregas encontradas'));
 }
@@ -353,6 +353,11 @@ function openEventDialog(ev = null) {
   $('#event-form-error').textContent = '';
   $('#event-dialog-title').textContent = ev ? 'Editar entrega' : 'Nova entrega';
   $('#event-submit').textContent = ev ? 'Salvar alterações' : 'Criar entrega';
+  const editable = ['client_phone','event_date','location','message'];
+  for (const key of editable) { const input = form.elements[key]; input.closest('.field').hidden = !demo; input.disabled = !demo; }
+  for (const key of ['client_name','client_email']) form.elements[key].readOnly = !demo && !!ev;
+  form.expires_at.readOnly = !demo && !ev;
+  $('#ev-expiry-chips').closest('.field').hidden = !demo && !ev;
   if (ev) {
     form.client_name.value = ev.client_name || '';
     form.title.value = ev.title || '';
@@ -384,9 +389,9 @@ async function submitEvent(e) {
 
   const body = {
     client_name: data.client_name.trim(), title: data.title.trim(),
-    client_email: data.client_email.trim() || null, client_phone: data.client_phone.trim() || null,
-    event_date: data.event_date || null, location: data.location.trim() || null,
-    message: data.message.trim() || null, expires_at: expires
+    client_email: data.client_email.trim() || null, client_phone: (data.client_phone || '').trim() || null,
+    event_date: data.event_date || null, location: (data.location || '').trim() || null,
+    message: (data.message || '').trim() || null, expires_at: expires
   };
   const button = $('#event-submit');
   button.disabled = true; button.dataset.loading = 'true';
@@ -398,9 +403,10 @@ async function submitEvent(e) {
         const before = key === 'event_date' ? (state.editing[key] ? String(state.editing[key]).slice(0, 10) : null) : (state.editing[key] ?? null);
         if (key === 'expires_at' ? toDateInput(before) !== data.expires_at : before !== value) changes[key] = value;
       }
-      saved = Object.keys(changes).length ? await api.patch('/admin/events/' + encodeURIComponent(state.editing.id), changes) : state.editing;
+      const payload = demo ? changes : { ...(changes.title !== undefined ? { title: changes.title } : {}), ...(changes.expires_at !== undefined ? { expiresAt: changes.expires_at } : {}) };
+      saved = Object.keys(payload).length ? await api.patch('/admin/events/' + encodeURIComponent(state.editing.id), payload) : state.editing;
     } else {
-      saved = await api.post('/admin/events', body);
+      saved = await api.post('/admin/events', demo ? body : { clientName: body.client_name, title: body.title, ...(body.client_email ? { clientEmail: body.client_email } : {}) });
     }
     upsertEvent(saved);
     $('#event-dialog').close();
@@ -566,12 +572,12 @@ function groupFilms(files) {
 }
 
 function renderFiles(ev, box) {
-  const files = (state.files.get(String(ev.id)) || []).filter(f => f.status !== 'deleted');
+  const files = (state.files.get(String(ev.id)) || []).filter(f => !['deleted','deleting'].includes(f.status));
   if (!files.length) return setChildren(box, h('div', { class: 'empty empty-compact' }, icon('film', 'icon icon-lg'), h('p', {}, 'Nenhum arquivo enviado. Arraste os filmes para a área abaixo.')));
   const films = groupFilms(files);
   setChildren(box, h('ul', { class: 'film-list' }, films.map(film => {
-    const hasWeb = film.files.some(f => f.kind === 'web' && f.status !== 'failed');
-    const hasOriginal = film.files.some(f => f.kind !== 'web' && f.status !== 'failed');
+    const hasWeb = film.files.some(f => f.kind === 'web' && f.status === 'ready');
+    const hasOriginal = film.files.some(f => f.kind !== 'web' && f.status === 'ready');
     const warnings = [];
     if (!hasWeb) warnings.push('Sem versão web: o cliente não poderá assistir no site.');
     if (!hasOriginal) warnings.push('Sem original: o cliente não terá o arquivo em qualidade máxima.');
@@ -848,11 +854,11 @@ async function renderLinks(ev, box) {
       h('div', { class: 'link-main' },
         h('strong', {}, link.label || 'Link privado'),
         h('span', {}, [
-          'Criado ' + formatDateTime(link.created_at),
+          link.created_at ? 'Criado ' + formatDateTime(link.created_at) : '',
           'válido até ' + formatDate(link.expires_at, { day: '2-digit', month: 'short', year: 'numeric' }),
           link.require_pin ? 'com PIN' : 'sem PIN',
-          link.last_access_at ? 'último acesso ' + formatDateTime(link.last_access_at) : 'nunca acessado'
-        ].join(' · '))),
+          link.last_access_at ? 'último acesso ' + formatDateTime(link.last_access_at) : ''
+        ].filter(Boolean).join(' · '))),
       h('span', { class: 'pill', dataset: { tone } }, revoked ? 'Revogado' : expired ? 'Expirado' : 'Ativo'),
       revoked ? null : h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: () => revokeLink(ev, link, box) }, 'Revogar'));
   })));
@@ -861,6 +867,7 @@ async function renderLinks(ev, box) {
 function openLinkDialog(ev) {
   state.editing = ev;
   const form = $('#link-form');
+  form.label.closest('.field').hidden = !demo;
   form.reset();
   $('#link-form-error').textContent = '';
   form.expires_at.value = toDateInput(ev.expires_at);
@@ -882,7 +889,7 @@ async function submitLink(e) {
   if (form.require_pin.checked && !/^\d{6,12}$/.test(pin)) errors.pin = 'O PIN deve ter de 6 a 12 números.';
   if (showFieldErrors(form, errors)) return;
   if (!expires || parseDate(expires) < Date.now()) { $('#link-form-error').textContent = 'Escolha uma validade futura.'; return; }
-  const body = { label: form.label.value.trim() || null, expiresAt: expires, require_pin: form.require_pin.checked };
+  const body = { label: demo ? form.label.value.trim() || null : null, expiresAt: expires, require_pin: form.require_pin.checked };
   if (form.require_pin.checked && pin) body.pin = pin;
   const button = $('#link-submit');
   button.disabled = true; button.dataset.loading = 'true';
@@ -918,7 +925,7 @@ function showLinkResult(ev, url, pin) {
 }
 
 async function revokeLink(ev, link, box) {
-  const ok = await confirmAction({ title: 'Revogar este link?', text: `"${link.label || 'Link privado'}" deixará de funcionar imediatamente, inclusive para quem já está assistindo.`, ok: 'Revogar link' });
+  const ok = await confirmAction({ title: 'Revogar este link?', text: `"${link.label || 'Link privado'}" deixará de autorizar novas requisições imediatamente. Um vídeo já em transmissão pode continuar até a próxima requisição.`, ok: 'Revogar link' });
   if (!ok) return;
   try {
     const result = await api.post('/admin/links/' + encodeURIComponent(link.id) + '/revoke', {});
@@ -932,6 +939,7 @@ async function revokeLink(ev, link, box) {
 /* ---------- Atividade ---------- */
 
 const ACTIVITY = {
+  event_created: 'Entrega criada', event_updated: 'Entrega atualizada', deletion_scheduled: 'Exclusão agendada', upload_completed: 'Arquivo enviado', link_created: 'Link criado', link_revoked: 'Link revogado', exchange: 'Link acessado', pin_verified: 'PIN confirmado',
   'event.created': 'Entrega criada', 'event.updated': 'Entrega atualizada', 'event.extended': 'Validade prorrogada', 'event.deleted': 'Entrega excluída', 'event.expired': 'Entrega expirada',
   'file.uploaded': 'Arquivo enviado', 'file.deleted': 'Arquivo excluído', 'link.created': 'Link criado', 'link.revoked': 'Link revogado',
   'access.granted': 'Cliente entrou na sala', 'access.denied': 'Acesso negado', 'pin.failed': 'PIN incorreto', 'pin.locked': 'PIN bloqueado',

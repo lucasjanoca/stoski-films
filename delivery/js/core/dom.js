@@ -99,7 +99,7 @@ export function demoState() {
   if (!params.has('demo')) return null;
   const host = location.hostname;
   const allowed = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' ||
-    host.endsWith('.pages.dev') || host.endsWith('.workers.dev') || host.startsWith('preview.');
+    host === 'stoski-delivery-homolog.pages.dev' || host.startsWith('stoski-delivery-homolog.') && host.endsWith('.workers.dev');
   if (!allowed) return null;
   return params.get('demo') || 'ok';
 }

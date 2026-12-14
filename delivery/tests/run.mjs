@@ -142,7 +142,7 @@ async function clientTests() {
     const page = await newPage();
     let verified = false;
     await clientApi(page, {
-      'POST /access/exchange': () => ok({ status: 'pin_required' }),
+      'POST /access/exchange': () => ok({ pinRequired: true }),
       'POST /access/verify-pin': body => body.pin === '246810' ? (verified = true, ok({ status: 'active' })) : fail(401, 'pin_invalid', 'PIN incorreto', { attempts_remaining: 2 }),
       'GET /gallery': () => verified ? ok(galleryFixture()) : fail(401, 'pin_required')
     });
@@ -288,14 +288,16 @@ async function adminApi(page, db, overrides = {}) {
       if (new RegExp('^' + pattern + '$').test(key)) { const r = await fn(body, db); if (r) return route.fulfill(r); }
     }
     let m;
+    if (key === 'GET /admin/activity') return route.fulfill(ok([]));
     if (key === 'GET /admin/storage') return route.fulfill(ok(db.storage));
     if (key === 'GET /admin/events') return route.fulfill(ok(db.events));
-    if (key === 'POST /admin/events') { const ev = { ...body, id: 'ev9', status: 'active', file_count: 0, total_bytes: 0 }; db.events.unshift(ev); db.files.ev9 = []; return route.fulfill(ok(ev)); }
-    if ((m = key.match(/^PATCH \/admin\/events\/(\w+)$/))) { const ev = db.events.find(e => e.id === m[1]); Object.assign(ev, body); return route.fulfill(ok(ev)); }
+    if (key === 'POST /admin/events') { const ev = { ...body, client_name: body.clientName, client_email: body.clientEmail, expires_at: future(90), id: 'ev9', status: 'active', file_count: 0, total_bytes: 0 }; db.events.unshift(ev); db.files.ev9 = []; return route.fulfill(ok(ev)); }
+    if ((m = key.match(/^PATCH \/admin\/events\/(\w+)$/))) { const ev = db.events.find(e => e.id === m[1]); Object.assign(ev, body); if (body.expiresAt) ev.expires_at = body.expiresAt; return route.fulfill(ok(ev)); }
     if ((m = key.match(/^DELETE \/admin\/events\/(\w+)$/))) { db.events = db.events.filter(e => e.id !== m[1]); return route.fulfill(ok({ deleted: true })); }
     if ((m = key.match(/^GET \/admin\/events\/(\w+)\/files$/))) return route.fulfill(ok(db.files[m[1]] || []));
-    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) return route.fulfill(ok({ id: 'lk1', url: 'https://stoski.example/delivery/#t=secret_token_value_1234567890', pin: body.pin || '864210', expiresAt: body.expiresAt, require_pin: body.require_pin, label: body.label }));
-    if ((m = key.match(/^POST \/admin\/links\/(\w+)\/revoke$/))) return route.fulfill(ok({ id: m[1], revoked_at: new Date().toISOString() }));
+    if ((m = key.match(/^GET \/admin\/events\/(\w+)\/links$/))) return route.fulfill(ok(db.links || []));
+    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) { const link = { id: 'lk1', expires_at: body.expiresAt, require_pin: Boolean(body.pin) }; db.links = [link]; return route.fulfill(ok({ ...link, url: 'https://stoski.example/delivery/#t=secret_token_value_1234567890', expiresAt: body.expiresAt })); }
+    if ((m = key.match(/^POST \/admin\/links\/(\w+)\/revoke$/))) { const revoked_at = new Date().toISOString(); if (db.links?.[0]) db.links[0].revoked_at = revoked_at; return route.fulfill(ok({ id: m[1], revoked_at })); }
     if (key === 'POST /admin/uploads/init') { db.uploads.u1 = { body, parts: [] }; return route.fulfill(ok({ id: 'u1', state: 'uploading', partSize: 5 * 1024 * 1024 })); }
     if ((m = key.match(/^GET \/admin\/uploads\/(\w+)$/))) return route.fulfill(ok({ state: 'uploading', partSize: 5 * 1024 * 1024, parts: db.uploads[m[1]]?.serverParts || [], nextAfter: null }));
     if ((m = key.match(/^POST \/admin\/uploads\/(\w+)\/parts$/))) return route.fulfill(ok({ url: `https://acct.r2.cloudflarestorage.com/bucket/obj?uploadId=${m[1]}&partNumber=${body.partNumber}&X-Amz-Signature=x`, headers: {'Content-MD5': body.md5}, expiresIn: 300 }));
@@ -317,8 +319,7 @@ async function adminApi(page, db, overrides = {}) {
 async function adminTests() {
   console.log('\nPainel de entregas (admin)');
   if (!SUPABASE_UMD || !fs.existsSync(SUPABASE_UMD)) {
-    console.log('  – SUPABASE_UMD não informado: testes do painel com sessão real foram pulados.');
-    return;
+    throw new Error('SUPABASE_UMD ausente: testes administrativos obrigatórios não executados');
   }
 
   await test('sem sessão Supabase: pede login pelo painel existente', async () => {
@@ -368,13 +369,13 @@ async function adminTests() {
     assert((await page.textContent('[data-error-for="client_name"]')).length > 0, 'erro do nome');
     await page.fill('#ev-client', 'Lia & Tomás');
     await page.fill('#ev-title', 'Casamento civil');
-    await page.click('#ev-expiry-chips [data-days="60"]');
+    assert(await page.isHidden('#ev-expiry-chips'), 'validade inicial definida pelo servidor');
     await shot(page, 'admin-nova-entrega');
     await page.click('#event-submit');
     await page.waitForFunction(() => location.hash === '#/entregas/ev9');
     const call = db.calls.find(c => c.key === 'POST /admin/events');
-    eq(call.body.client_name, 'Lia & Tomás', 'client_name');
-    assert(/T\d{2}:59:59/.test(call.body.expires_at), 'expires_at em ISO no fim do dia');
+    eq(call.body.clientName, 'Lia & Tomás', 'clientName');
+    eq(call.body.title, 'Casamento civil', 'title');
     await close(page);
   });
 
@@ -501,7 +502,7 @@ async function adminTests() {
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
     await page.waitForSelector('.film-list');
     await page.click('button:has-text("Criar link")');
-    await page.fill('#ln-label', 'Noivos');
+    assert(await page.isHidden('#ln-label'), 'rótulo não persistido fica oculto');
     await page.fill('#ln-pin', '12');
     await page.click('#link-submit');
     assert((await page.textContent('[data-error-for="pin"]')).includes('6 a 12'), 'validação do PIN');

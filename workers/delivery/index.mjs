@@ -117,6 +117,8 @@ function database(env) {
 const table = name => prefix + name;
 const rpc = name => 'rpc/' + prefix + name;
 const publicFile = ({ id, film_id, kind, name, mime, bytes }) => ({ id, filmId: film_id, kind, name, mime, bytes });
+const adminEventSelect = 'id,title,client_id,expires_at,deleting,warned_at,client:stoski_delivery_clients(name,email)';
+const adminEvent = ({ client, ...row }) => ({ ...row, client_name: client?.name || '', client_email: client?.email || '' });
 const getEvent = async (db, event) => one(await db(table('events'), { id: eq(event), limit: 1 }));
 const getFile = async (db, file) => one(await db(table('files'), { id: eq(file), limit: 1 }));
 async function audit(db, event, action) {
@@ -304,17 +306,28 @@ async function admin(request, db, env, url, path) {
   if (!read && request.headers.has('Origin')) requireValue(request.headers.get('Origin') === url.origin, 403, 'ORIGIN_DENIED');
   requireValue(!surplus, 404, 'NOT_FOUND');
   if (resource === 'events' && !rawId && read) {
-    return ok(await db(table('events'), { select: 'id,title,client_id,expires_at,deleting,warned_at', order: 'expires_at.asc', limit: 100 }));
+    const rows = await db(table('events'), { select: adminEventSelect, order: 'expires_at.asc', deleting: 'eq.false', limit: 100 });
+    return ok(rows.map(adminEvent));
   }
   if (resource === 'events' && !rawId && method === 'POST') {
     const data = await body(request);
-    return ok(await db(rpc('new_event'), {}, 'POST', {
-      customer: label(data.clientName), event_title: label(data.title),
-      address: data.clientEmail === undefined ? null : emailAddress(data.clientEmail),
-    }));
+    const clientName = label(data.clientName);
+    const clientEmail = data.clientEmail == null || data.clientEmail === '' ? null : emailAddress(data.clientEmail);
+    const event = await db(rpc('new_event'), {}, 'POST', { customer: clientName, event_title: label(data.title), address: clientEmail });
+    const row = Array.isArray(event) ? one(event) : event;
+    requireValue(row?.id, 503, 'DATABASE_UNAVAILABLE');
+    await audit(db, row.id, 'event_created');
+    return ok({ ...row, client_name: clientName, client_email: clientEmail });
   }
   if (resource === 'storage' && !rawId && read) return ok(await db(rpc('storage'), {}, 'POST', {}));
   if (resource === 'uploads' && rawId === 'init' && !action && method === 'POST') return uploads(request, db, env, null, 'init');
+  if (resource === 'activity' && !rawId && read) {
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+    requireValue(Number.isInteger(limit));
+    const eventId = url.searchParams.get('event_id');
+    const rows = await db(table('audit'), { select: 'id,event_id,action,occurred_at', order: 'occurred_at.desc', limit, ...(eventId ? { event_id: eq(id(eventId)) } : {}) });
+    return ok(rows.map(({ action, occurred_at, ...row }) => ({ ...row, type: action, at: occurred_at })));
+  }
   const target = id(rawId);
   if (resource === 'uploads' && (!action && read || method === 'POST' && ['parts','complete','abort'].includes(action))) {
     return uploads(request, db, env, target, action);
@@ -338,19 +351,26 @@ async function admin(request, db, env, url, path) {
     requireValue(event && !event.deleting, 404, 'NOT_FOUND');
     if (action === 'files' && read) {
       const files = await db(table('files'), { event_id: eq(target), order: 'id.asc', limit: 500 });
-      return ok(files.map(file => ({ ...publicFile(file), state: file.state })));
+      const films = await db(table('films'), { event_id: eq(target), select: 'id,title', limit: 500 });
+      const titles = new Map(films.map(f => [f.id, f.title]));
+      return ok(files.map(file => ({ ...publicFile(file), state: file.state, title: titles.get(file.film_id) || file.name })));
+    }
+    if (action === 'links' && read) {
+      const rows = await db(table('links'), { event_id: eq(target), select: 'id,expires_at,revoked_at,pin_hash', order: 'expires_at.desc', limit: 500 });
+      return ok(rows.map(({ id, expires_at, revoked_at, pin_hash }) => ({ id, expires_at, revoked_at, require_pin: Boolean(pin_hash) })));
     }
     if (action === 'links' && method === 'POST') {
       const data = await body(request);
       const expires = data.expiresAt ? date(data.expiresAt) : event.expires_at;
       requireValue(live(expires) && Date.parse(expires) <= Date.parse(event.expires_at));
       requireValue(data.pin === undefined || typeof data.pin === 'string' && /^\d{6,12}$/.test(data.pin));
+      requireValue(data.require_pin !== true || typeof data.pin === 'string');
       const link = crypto.randomUUID();
       const secret = random();
       await db(table('links'), {}, 'POST', { id: link, event_id: target, expires_at: expires,
         token_hash: await digest(secret), pin_hash: data.pin ? hex(await hmac(env.PIN_PEPPER, link + ':' + data.pin)) : null });
       await audit(db, target, 'link_created');
-      return ok({ id: link, token: secret, expiresAt: expires });
+      return ok({ id: link, token: secret, expiresAt: expires, require_pin: Boolean(data.pin) });
     }
     if (!action && ['PATCH','DELETE'].includes(method)) {
       requireValue(role === 'owner', 403, 'OWNER_REQUIRED');

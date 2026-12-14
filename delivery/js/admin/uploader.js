@@ -160,6 +160,7 @@ export class MultipartUpload extends EventTarget {
     this.result = null;
     this.crc32 = null;
     this._samples = [];
+    this._generation = 0;
     this._onOnline = () => { if (this.state === 'offline') this.resume(); };
     window.addEventListener('online', this._onOnline);
   }
@@ -216,6 +217,9 @@ export class MultipartUpload extends EventTarget {
           if (this.state === 'canceled') return;
           if (status.state === 'ready') {
             this.result = status;
+            this.partSize = Number(status.partSize);
+            this.partCount = Math.ceil(this.file.size / this.partSize);
+            for (let n = 1; n <= this.partCount; n++) this.done.set(n, { size: this._partLength(n) });
             pendingStore.remove(this.uploadId);
             this._cleanup();
             this._set('completed');
@@ -268,23 +272,24 @@ export class MultipartUpload extends EventTarget {
   }
 
   async _run() {
+    const generation = ++this._generation;
     this._set('uploading');
     const queue = [];
     for (let n = 1; n <= this.partCount; n++) if (!this.done.has(n)) queue.push(n);
 
     const worker = async () => {
-      while (this.state === 'uploading' && queue.length) {
+      while (this.state === 'uploading' && generation === this._generation && queue.length) {
         const n = queue.shift();
         try {
-          await this._uploadPart(n);
+          await this._uploadPart(n, generation);
         } catch (error) {
-          if (this.state !== 'uploading') { queue.unshift(n); return; }
+          if (this.state !== 'uploading' || generation !== this._generation) return;
           throw error;
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(this.concurrency, queue.length || 1) }, worker));
-    if (this.state !== 'uploading') return;
+    if (this.state !== 'uploading' || generation !== this._generation) return;
     if (this.done.size !== this.partCount) return;
     await this._complete();
   }
@@ -300,30 +305,31 @@ export class MultipartUpload extends EventTarget {
     return entry;
   }
 
-  async _uploadPart(n) {
+  async _uploadPart(n, generation) {
     const start = (n - 1) * this.partSize;
     const blob = this.file.slice(start, start + this._partLength(n));
     let attempt = 0;
     let refreshedUrl = false;
-    while (this.state === 'uploading') {
+    while (this.state === 'uploading' && generation === this._generation) {
       const controller = new AbortController();
       this.inflight.set(n, { loaded: 0, controller });
       try {
         const signed = await this._url(n, blob);
-        if (controller.signal.aborted || this.state !== 'uploading') throw new PartError('aborted');
+        if (controller.signal.aborted || this.state !== 'uploading' || generation !== this._generation) throw new PartError('aborted');
         const { etag } = await this.putPart(signed.url, blob, {
           signal: controller.signal,
           onProgress: loaded => { const entry = this.inflight.get(n); if (entry) { entry.loaded = loaded; this._throttledEmit(); } },
           headers: signed.headers
         });
+        if (generation !== this._generation || controller.signal.aborted) return;
         this.inflight.delete(n);
         this.done.set(n, { etag, size: blob.size });
         this.urls.delete(n);
         this._emit();
         return;
       } catch (error) {
-        this.inflight.delete(n);
-        if (this.state !== 'uploading' || error.code === 'aborted') throw error;
+        if (this.inflight.get(n)?.controller === controller) this.inflight.delete(n);
+        if (generation !== this._generation || this.state !== 'uploading' || error.code === 'aborted') throw error;
         if (error.code === 'url_expired' && !refreshedUrl) { this.urls.delete(n); refreshedUrl = true; continue; }
         if (error.code === 'etag_not_exposed') throw error;
         if (error.code === 'network_error' && navigator.onLine === false) {
@@ -373,6 +379,7 @@ export class MultipartUpload extends EventTarget {
 
   pause() {
     if (this.state !== 'uploading' && this.state !== 'offline') return;
+    ++this._generation;
     this.state = 'paused';
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
@@ -381,9 +388,8 @@ export class MultipartUpload extends EventTarget {
 
   resume() {
     if (!['paused', 'offline', 'error'].includes(this.state)) return;
-    if (this.uploadId && this.partCount) {
-      this.error = null;
-      this._run().catch(error => { if (this.state !== 'canceled' && this.state !== 'paused') this._fail(error); });
+    if (this.uploadId && this.partCount && this.done.size === this.partCount) {
+      this._complete().catch(error => { if (this.state !== 'canceled') this._fail(error); });
     } else {
       this.start();
     }
@@ -391,6 +397,7 @@ export class MultipartUpload extends EventTarget {
 
   async cancel() {
     const previous = this.state;
+    ++this._generation;
     this.state = 'canceled';
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
@@ -403,6 +410,7 @@ export class MultipartUpload extends EventTarget {
   }
 
   _fail(error) {
+    ++this._generation;
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
     if (this.state === 'offline') return this._emit();

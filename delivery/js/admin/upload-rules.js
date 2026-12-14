@@ -59,7 +59,7 @@ export function validateUpload(file, kind, storage = null, reservedBytes = 0) {
     warnings.push(`Versão web com ${formatBytes(size)} pode travar em celulares. Recomendado: H.264 1080p, cerca de 8 Mbps.`);
   }
 
-  if (storage && Number(storage.limitBytes ?? storage.quota_bytes) > 0) {
+  if (storage && Number.isFinite(Number(storage.limitBytes ?? storage.quota_bytes))) {
     const quota = Number(storage.limitBytes ?? storage.quota_bytes);
     const used = (Number(storage.committedBytes ?? storage.used_bytes) || 0) + (Number(storage.reservedBytes ?? storage.reserved_bytes) || 0) + reservedBytes;
     const free = quota - used;
