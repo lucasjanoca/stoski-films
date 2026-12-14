@@ -182,10 +182,10 @@ export function createDemoAdminTransport(state) {
       if (method === 'GET') return clone(db.links[e.id] || []);
       if (method === 'POST') {
         const token = 'demo' + Math.random().toString(36).slice(2).padEnd(24, 'x');
-        const link = { id: nextId('l'), label: body.label, require_pin: body.require_pin, expires_at: body.expires_at, created_at: new Date().toISOString(), last_access_at: null, revoked_at: null };
+        const link = { id: nextId('l'), label: body.label, require_pin: body.require_pin, expires_at: body.expiresAt, created_at: new Date().toISOString(), last_access_at: null, revoked_at: null };
         (db.links[e.id] ||= []).unshift(link);
         e.active_links = (e.active_links || 0) + 1; log('link.created', e.id, body.label);
-        return { ...clone(link), url: location.origin + location.pathname.replace(/admin\.html$/, '') + '?demo=pin#t=' + token, pin: body.require_pin ? (body.pin || '2468') : null };
+        return { ...clone(link), url: location.origin + location.pathname.replace(/admin\.html$/, '') + '?demo=pin#t=' + token, pin: body.pin || null };
       }
     }
     if (method === 'POST' && (m = path.match(/^\/admin\/links\/([^/]+)\/revoke$/))) {
@@ -201,26 +201,30 @@ export function createDemoAdminTransport(state) {
     }
     if (method === 'POST' && path === '/admin/uploads/init') {
       const free = db.storage.quota_bytes - db.storage.used_bytes;
-      if (body.size_bytes > free) throw new ApiError('storage_quota_exceeded', 'Cota de armazenamento atingida.', 409);
+      if (body.bytes > free) throw new ApiError('storage_quota_exceeded', 'Cota de armazenamento atingida.', 409);
       const id = nextId('up');
-      const partSize = Math.max(8 * 1024 * 1024, Math.ceil(body.size_bytes / 9000));
-      db.uploads.set(id, { ...body, id, part_size_bytes: partSize, parts: new Map(), status: 'in_progress' });
-      return { upload_id: id, part_size_bytes: partSize, part_count: Math.ceil(body.size_bytes / partSize) };
+      const partSize = 16 * 1024 * 1024;
+      db.uploads.set(id, { ...body, id, partSize, parts: new Map(), state: 'uploading' });
+      return { id, partSize, state: 'uploading' };
     }
     if ((m = path.match(/^\/admin\/uploads\/([^/]+)(?:\/(parts|complete|abort))?$/))) {
       const up = db.uploads.get(m[1]);
       if (!up) throw new ApiError('not_found', '', 404);
-      if (method === 'GET' && !m[2]) return { status: up.status, part_size_bytes: up.part_size_bytes, uploaded_parts: [...up.parts.entries()].map(([part_number, p]) => ({ part_number, etag: p.etag, size_bytes: p.size })) };
-      if (m[2] === 'parts') return { parts: body.part_numbers.map(n => ({ part_number: n, url: `demo://${up.id}/${n}` })) };
-      if (m[2] === 'abort') { up.status = 'aborted'; return { aborted: true }; }
+      if (method === 'GET' && !m[2]) {
+        const after = Number(params.get('after')) || 0;
+        const parts = [...up.parts.entries()].map(([partNumber, p]) => ({ partNumber, etag: p.etag, bytes: p.size })).filter(p => p.partNumber > after).sort((a,b) => a.partNumber-b.partNumber);
+        return { id: up.id, state: up.state, partSize: up.partSize, parts: parts.slice(0,100), nextAfter: parts.length > 100 ? parts[99].partNumber : null };
+      }
+      if (m[2] === 'parts') return { url: 'demo://' + up.id + '/' + body.partNumber, headers: { 'Content-MD5': body.md5 }, expiresIn: 300 };
+      if (m[2] === 'abort') { up.state = 'aborted'; return { aborted: true }; }
       if (m[2] === 'complete') {
-        up.status = 'completed';
-        const e = ev(up.event_id);
-        const existing = (db.files[e.id] || []).find(f => f.film_id && f.film_id === up.film_id);
-        const file = { id: nextId('file'), film_id: up.film_id || existing?.film_id || nextId('film'), title: up.title, kind: up.kind, filename: up.filename, size_bytes: up.size_bytes, status: 'ready' };
+        up.state = 'ready';
+        const e = ev(up.eventId);
+        const existing = (db.files[e.id] || []).find(f => f.film_id && f.film_id === up.filmId);
+        const file = { id: nextId('file'), film_id: up.filmId || existing?.film_id || nextId('film'), title: up.title, kind: up.kind, filename: up.name, size_bytes: up.bytes, status: 'ready' };
         (db.files[e.id] ||= []).push(file);
-        e.file_count = (e.file_count || 0) + 1; e.total_bytes = (e.total_bytes || 0) + up.size_bytes;
-        db.storage.used_bytes += up.size_bytes; log('file.uploaded', e.id, up.filename);
+        e.file_count = (e.file_count || 0) + 1; e.total_bytes = (e.total_bytes || 0) + up.bytes;
+        db.storage.used_bytes += up.bytes; log('file.uploaded', e.id, up.name);
         return clone(file);
       }
     }
