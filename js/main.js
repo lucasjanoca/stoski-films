@@ -349,7 +349,10 @@ function vimeoEmbedUrl(raw) {
   }
 }
 
+let portfolioLoadTimer;
+function clearPortfolioLoadTimer(){clearTimeout(portfolioLoadTimer);}
 function stopPortfolioVideo() {
+  clearPortfolioLoadTimer();
   if (portfolioVideo) {
     try { portfolioVideo.pause(); } catch (_) {}
     portfolioVideo.oncanplay = null;
@@ -394,25 +397,28 @@ async function openVideo(id, trigger) {
   if (knownProvider && !youtube && !vimeo) {
     if (videoLoading) {
       videoLoading.hidden = false;
-      videoLoading.textContent = 'Link de vídeo inválido. Confira o link no painel administrativo.';
+      videoLoading.textContent = 'Este vídeo está indisponível no momento.';
     }
   } else if (youtube || vimeo) {
     if (!portfolioVideoEmbed) return;
     portfolioVideoEmbed.hidden = false;
     portfolioVideoEmbed.title = 'Assistir: ' + (project.title || 'Vídeo Stoski Films');
+    portfolioVideoEmbed.onload = () => { clearPortfolioLoadTimer(); if (videoLoading) videoLoading.hidden = true; };
+    portfolioLoadTimer = setTimeout(() => { if (videoLoading) { videoLoading.hidden = false; videoLoading.textContent = 'O vídeo está demorando para abrir. Confira sua conexão ou tente novamente.'; } }, 15000);
     portfolioVideoEmbed.src = youtube || vimeo;
-    portfolioVideoEmbed.onload = () => { if (videoLoading) videoLoading.hidden = true; };
   } else if (!knownProvider && portfolioVideo) {
     portfolioVideo.hidden = false;
     portfolioVideo.poster = project.image || '';
-    portfolioVideo.src = raw;
-    portfolioVideo.oncanplay = () => { if (videoLoading) videoLoading.hidden = true; };
+    portfolioVideo.oncanplay = () => { clearPortfolioLoadTimer(); if (videoLoading) videoLoading.hidden = true; };
     portfolioVideo.onerror = () => {
+      clearPortfolioLoadTimer();
       if (videoLoading) {
         videoLoading.hidden = false;
         videoLoading.textContent = 'Não foi possível reproduzir este vídeo.';
       }
     };
+    portfolioLoadTimer = setTimeout(() => { if (videoLoading) { videoLoading.hidden = false; videoLoading.textContent = 'O vídeo está demorando para abrir. Confira sua conexão ou tente novamente.'; } }, 15000);
+    portfolioVideo.src = raw;
   }
 
   if (typeof videoModal.showModal === 'function') videoModal.showModal();
