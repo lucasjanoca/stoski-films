@@ -69,9 +69,9 @@ jobs:
       - name: Diagnose Supabase gateway using publishable key only
         shell: bash
         env:
-          PUBLIC_SUPABASE_KEY: "sb_publishable_fquFoiQg5xEDo75dcKyIGw_rH4EjWD5"
+          PUBLIC_SUPABASE_KEY: "sb_publishable_jALAHHuvrV5oxj2mugWTCQ_stD_vFyN"
         run: |
-          base=https://xfqotwrvhjqyarkfwhpf.supabase.co
+          base=https://yncspxfsvlqdnodlsosb.supabase.co
           for route in auth/v1/health 'rest/v1/stoski_delivery_events?select=id&limit=0'; do
             status=$(curl -sS --max-time 45 -o /tmp/supabase-response -w '%{http_code}' -H "apikey: $PUBLIC_SUPABASE_KEY" "$base/$route") || status=000
             printf '%s: HTTP %s\n' "$route" "$status"
