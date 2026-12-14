@@ -294,12 +294,12 @@ async function adminApi(page, db, overrides = {}) {
     if ((m = key.match(/^PATCH \/admin\/events\/(\w+)$/))) { const ev = db.events.find(e => e.id === m[1]); Object.assign(ev, body); return route.fulfill(ok(ev)); }
     if ((m = key.match(/^DELETE \/admin\/events\/(\w+)$/))) { db.events = db.events.filter(e => e.id !== m[1]); return route.fulfill(ok({ deleted: true })); }
     if ((m = key.match(/^GET \/admin\/events\/(\w+)\/files$/))) return route.fulfill(ok(db.files[m[1]] || []));
-    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) return route.fulfill(ok({ id: 'lk1', url: 'https://stoski.example/delivery/#t=secret_token_value_1234567890', pin: body.pin || '8642', expires_at: body.expires_at, require_pin: body.require_pin, label: body.label }));
+    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) return route.fulfill(ok({ id: 'lk1', url: 'https://stoski.example/delivery/#t=secret_token_value_1234567890', pin: body.pin || '8642', expiresAt: body.expiresAt, require_pin: body.require_pin, label: body.label }));
     if ((m = key.match(/^POST \/admin\/links\/(\w+)\/revoke$/))) return route.fulfill(ok({ id: m[1], revoked_at: new Date().toISOString() }));
-    if (key === 'POST /admin/uploads/init') { db.uploads.u1 = { body, parts: [] }; return route.fulfill(ok({ upload_id: 'u1', part_size_bytes: 5 * 1024 * 1024, part_count: Math.ceil(body.size_bytes / (5 * 1024 * 1024)) })); }
+    if (key === 'POST /admin/uploads/init') { db.uploads.u1 = { body, parts: [] }; return route.fulfill(ok({ upload_id: 'u1', part_size_bytes: 5 * 1024 * 1024, part_count: Math.ceil(body.file_bytes / (5 * 1024 * 1024)) })); }
     if ((m = key.match(/^GET \/admin\/uploads\/(\w+)$/))) return route.fulfill(ok({ status: 'in_progress', part_size_bytes: 5 * 1024 * 1024, uploaded_parts: db.uploads[m[1]]?.serverParts || [] }));
     if ((m = key.match(/^POST \/admin\/uploads\/(\w+)\/parts$/))) return route.fulfill(ok({ parts: body.part_numbers.map(n => ({ part_number: n, url: `https://acct.r2.cloudflarestorage.com/bucket/obj?uploadId=${m[1]}&partNumber=${n}&X-Amz-Signature=x` })) }));
-    if ((m = key.match(/^POST \/admin\/uploads\/(\w+)\/complete$/))) { const f = { id: 'new1', film_id: 'film2', title: db.uploads[m[1]].body.title, kind: db.uploads[m[1]].body.kind, filename: db.uploads[m[1]].body.filename, size_bytes: db.uploads[m[1]].body.size_bytes, status: 'ready' }; db.files.ev1.push(f); return route.fulfill(ok(f)); }
+    if ((m = key.match(/^POST \/admin\/uploads\/(\w+)\/complete$/))) { const b = db.uploads[m[1]].body; const f = { id: 'new1', film_id: 'film2', title: b.title, kind: b.kind, filename: b.file_name, size_bytes: b.file_bytes, status: 'ready' }; db.files.ev1.push(f); return route.fulfill(ok(f)); }
     if ((m = key.match(/^POST \/admin\/uploads\/(\w+)\/abort$/))) return route.fulfill(ok({ aborted: true }));
     if ((m = key.match(/^DELETE \/admin\/files\/(\w+)$/))) return route.fulfill(ok({ deleted: true }));
     return route.fulfill(fail(404, 'not_found'));
@@ -395,9 +395,9 @@ async function adminTests() {
     await page.click('.upload .upload-actions .btn-gold');
     await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 });
     const init = db.calls.find(c => c.key === 'POST /admin/uploads/init').body;
-    eq(init.size_bytes, 12 * 1024 * 1024, 'size_bytes');
+    eq(init.file_bytes, 12 * 1024 * 1024, 'file_bytes');
     eq(init.kind, 'web', 'kind');
-    eq(init.film_id, 'film1', 'film_id ao parear com filme existente');
+    eq(init.film, 'film1', 'film ao parear com filme existente');
     const complete = db.calls.find(c => c.key === 'POST /admin/uploads/u1/complete').body;
     eq(JSON.stringify(complete.parts), JSON.stringify([1, 2, 3].map(n => ({ part_number: n, etag: `"etag-${n}"` }))), 'partes no complete');
     eq(db.calls.filter(c => c.key.includes('/parts')).length, 1, 'URLs pedidas em lote');
@@ -504,7 +504,7 @@ async function adminTests() {
     await page.fill('#ln-label', 'Noivos');
     await page.fill('#ln-pin', '12');
     await page.click('#link-submit');
-    assert((await page.textContent('[data-error-for="pin"]')).includes('4 a 8'), 'validação do PIN');
+    assert((await page.textContent('[data-error-for="pin"]')).includes('6 a 12'), 'validação do PIN');
     await page.fill('#ln-pin', '');
     await page.click('#link-submit');
     await page.waitForSelector('#link-result-dialog[open]');

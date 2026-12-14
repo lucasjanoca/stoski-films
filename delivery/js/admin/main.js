@@ -874,10 +874,10 @@ async function submitLink(e) {
   const expires = endOfDayIso(form.expires_at.value);
   const pin = form.pin.value.trim();
   const errors = {};
-  if (form.require_pin.checked && pin && !/^\d{4,8}$/.test(pin)) errors.pin = 'O PIN deve ter de 4 a 8 números.';
+  if (form.require_pin.checked && pin && !/^\d{6,12}$/.test(pin)) errors.pin = 'O PIN deve ter de 6 a 12 números.';
   if (showFieldErrors(form, errors)) return;
   if (!expires || parseDate(expires) < Date.now()) { $('#link-form-error').textContent = 'Escolha uma validade futura.'; return; }
-  const body = { label: form.label.value.trim() || null, expires_at: expires, require_pin: form.require_pin.checked };
+  const body = { label: form.label.value.trim() || null, expiresAt: expires, require_pin: form.require_pin.checked };
   if (form.require_pin.checked && pin) body.pin = pin;
   const button = $('#link-submit');
   button.disabled = true; button.dataset.loading = 'true';
