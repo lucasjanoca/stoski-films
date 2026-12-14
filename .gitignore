@@ -9,6 +9,9 @@
 
 # Dependências, builds e caches
 node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
 dist/
 build/
 .cache/

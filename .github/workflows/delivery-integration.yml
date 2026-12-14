@@ -20,6 +20,7 @@ jobs:
       - run: npm ci --ignore-scripts && npm test
         working-directory: workers/delivery
       - run: node --check js/admin.js
+      - run: node workers/delivery/stage-production.mjs
       - run: bash workers/delivery/stage-assets.sh
   frontend:
     runs-on: ubuntu-24.04
@@ -77,5 +78,9 @@ jobs:
           for route in auth/v1/health 'rest/v1/stoski_delivery_events?select=id&limit=0'; do
             status=$(curl -sS --max-time 45 -o /tmp/supabase-response -w '%{http_code}' -H "apikey: $PUBLIC_SUPABASE_KEY" "$base/$route") || status=000
             printf '%s: HTTP %s\n' "$route" "$status"
+            case "$route" in
+              auth/*) test "$status" = 200 ;;
+              rest/*) [[ "$status" = 401 || "$status" = 403 ]] ;;
+            esac
             python -c 'import json; d=json.load(open("/tmp/supabase-response")); print("Provider code:",d.get("code","none")) if isinstance(d,dict) else print("Response array (no rows requested)")' || true
           done

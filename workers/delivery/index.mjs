@@ -1,5 +1,6 @@
 import { digest, hex, hmac, listParts, uploadUrl } from './s3.mjs';
-import { archiveEligible, createZip } from './zip.mjs';
+import { archiveEligible, MAX_ARCHIVE_FILES } from './zip.mjs';
+import { zipStream } from './archive.mjs';
 
 const base = '/api/delivery/v1';
 const prefix = 'stoski_delivery_';
@@ -438,22 +439,20 @@ async function dispatch(request, env) {
       archive: {enabled: archiveEligible(files.filter(f=>f.kind==='original')), size_bytes: files.filter(f=>f.kind==='original').reduce((sum,f)=>sum+Number(f.bytes),0), file_count: files.filter(f=>f.kind==='original').length} });
   }
   if (path.join('/') === 'archive') {
-    const files = await db(table('files'), {event_id:eq(event.id),state:'eq.ready',kind:'eq.original',order:'id.asc',limit:21});
+    const files = await db(table('files'), {event_id:eq(event.id),state:'eq.ready',kind:'eq.original',order:'id.asc',limit:MAX_ARCHIVE_FILES+1});
     requireValue(files.length>0,404,'NOT_FOUND');
     requireValue(archiveEligible(files),413,'ARCHIVE_TOO_LARGE');
-    const entries=[];
-    for(const file of files){
-      requireValue(file.event_id===event.id&&file.state==='ready'&&file.kind==='original',404,'NOT_FOUND');
-      const object=await env.MEDIA.get(file.object_key);
-      requireValue(object&&Number(object.size)===Number(file.bytes),503,'SERVICE_UNAVAILABLE');
-      const data=new Uint8Array(await object.arrayBuffer());
-      requireValue(data.length===Number(file.bytes),503,'SERVICE_UNAVAILABLE');
-      entries.push({name:file.name,data});
+    for (const file of files) {
+      id(file.id);
+      requireValue(file.event_id === event.id && file.state === 'ready' && file.kind === 'original', 404, 'NOT_FOUND');
     }
-    await getSession(request,db);
-    await audit(db,event.id,'archive_downloaded');
-    const zip=createZip(entries);
-    return new Response(zip,{headers:{...headers,'Content-Type':'application/zip','Content-Disposition':'attachment; filename="stoski-filmes.zip"','Content-Length':String(zip.length)}});
+    await audit(db, event.id, 'archive_requested');
+    const stream = zipStream(files, file => env.MEDIA.get(file.object_key), async () => {
+      const current = await getSession(request, db);
+      requireValue(current.event.id === event.id, 401, 'SESSION_INVALID');
+    }, () => console.warn(JSON.stringify({ event: 'delivery_archive_interrupted' })));
+    return new Response(stream.body, { headers: { ...headers, 'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="stoski-filmes.zip"' } });
   }
   if (path.length === 3 && path[0] === 'files' && ['play','download'].includes(path[2])) {
     return streamFile(request, db, env, event.id, id(path[1]), path[2]);
