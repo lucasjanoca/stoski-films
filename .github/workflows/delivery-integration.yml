@@ -42,3 +42,46 @@ jobs:
           echo "SUPABASE_UMD=$RUNNER_TEMP/supabase.js" >> "$GITHUB_ENV"
       - name: Browser tests with actual Supabase SDK and mocked APIs
         run: node delivery/tests/run.mjs
+  hosted-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify published preview and real ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin=https://stoski-delivery-homolog.lucas-janoca.workers.dev
+          curl -fLsS --retry 2 --max-time 30 "$origin/delivery-demo/?demo=youtube" -o /tmp/preview.html
+          grep -q 'id="youtube-player"' /tmp/preview.html
+          curl -fLsS --max-time 30 "$origin/delivery-demo/js/gallery.js" -o /tmp/gallery.js
+          grep -q 'youtube-nocookie.com/embed/' /tmp/gallery.js
+          curl -fLsS --max-time 30 "$origin/delivery-demo/js/demo/mock-api.js" -o /tmp/demo.js
+          grep -q 'YE7VzlLtp-4' /tmp/demo.js
+          grep -q 'eRsGyueVLvQ' /tmp/demo.js
+          curl -fLsS --max-time 30 "$origin/delivery-demo/sample.zip" -o /tmp/stoski-amostras.zip
+          python -m zipfile -t /tmp/stoski-amostras.zip
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('/tmp/stoski-amostras.zip') as z:
+              assert len(z.namelist()) == 3
+              assert z.testzip() is None
+              for f in z.namelist():
+                  if f.endswith('.mp4'):
+                      data = z.read(f)
+                      assert len(data) == 1495 and data[4:8] == b'ftyp'
+              print('ZIP hospedado: 2 MP4 sintéticos e instruções, CRC validado.')
+          PY
+          code=$(curl -sS --max-time 30 -o /tmp/denied.json -w '%{http_code}' "$origin/api/delivery/v1/archive")
+          test "$code" = 401
+          echo 'API privada continua bloqueada sem sessão.'
+      - name: Diagnose Supabase gateway using publishable key only
+        shell: bash
+        env:
+          PUBLIC_SUPABASE_KEY: "sb_publishable_fquFoiQg5xEDo75dcKyIGw_rH4EjWD5"
+        run: |
+          base=https://xfqotwrvhjqyarkfwhpf.supabase.co
+          for route in auth/v1/health 'rest/v1/stoski_delivery_events?select=id&limit=0'; do
+            status=$(curl -sS --max-time 45 -o /tmp/supabase-response -w '%{http_code}' -H "apikey: $PUBLIC_SUPABASE_KEY" "$base/$route") || status=000
+            printf '%s: HTTP %s\n' "$route" "$status"
+            python -c 'import json; d=json.load(open("/tmp/supabase-response")); print("Provider code:",d.get("code","none")) if isinstance(d,dict) else print("Response array (no rows requested)")' || true
+          done
