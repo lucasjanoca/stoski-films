@@ -125,7 +125,7 @@ test('IDOR bloqueia outro evento e Range transmite somente bytes pedidos', async
   assert.deepEqual(parseRange('bytes=-2', 4), { offset: 2, length: 2 });
   assert.equal(parseRange('bytes=0-1,2-3', 4), false);
   assert.equal((await call('/files/' + fileId + '/play', { token: good, headers: { Range: 'bytes=0-0' } })).status, 206);
-  assert.equal((await call('/archive', { token: good })).status, 501);
+  assert.equal((await call('/archive', { token: good })).status, 404);
   session.link.event.id = eventA;
 });
 

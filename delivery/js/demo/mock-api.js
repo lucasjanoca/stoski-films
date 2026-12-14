@@ -15,6 +15,7 @@ const clone = v => JSON.parse(JSON.stringify(v));
 function demoGallery(state) {
   const now = Date.now();
   const expires = state === 'expiring' ? now + 4 * DAY : now + 78 * DAY;
+  if (state === 'youtube') return {event:{id:'ev-youtube-demo',title:'Demonstração de entrega',client_name:'Sala de testes · Stoski Films',message:'Filmes públicos de exemplo da Blender Foundation. Não são trabalhos do Henrique nem arquivos privados de clientes.',expires_at:iso(expires)},films:[{id:'bunny',title:'Big Buck Bunny',subtitle:'Filme aberto · Blender Foundation · YouTube',youtubeId:'YE7VzlLtp-4',duration_seconds:596},{id:'sintel',title:'Sintel',subtitle:'Filme aberto · Blender Foundation · YouTube',youtubeId:'eRsGyueVLvQ',duration_seconds:888}],archive:{enabled:true,file_count:2}};
   const films = [
     { id: 'f1', title: 'O filme do casamento', subtitle: 'Cerimônia, festa e os momentos que passaram rápido demais.', duration_seconds: 6130, order: 0,
       poster_url: '../assets/media/hero-casamento.webp',

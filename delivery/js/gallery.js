@@ -14,6 +14,7 @@ let gallery = null;
 let current = null;
 let expiryTimer = null;
 let isDemo = false;
+let youtubeDemo = false;
 
 /* ---------- Mensagens de estado ---------- */
 
@@ -216,6 +217,7 @@ export function normalizeGallery(data = {}) {
       duration: Number(film.duration_seconds) || 0,
       order: Number.isFinite(film.order) ? film.order : index,
       poster: film.poster_url || '',
+      youtubeId: /^[A-Za-z0-9_-]{11}$/.test(film.youtubeId || '') ? film.youtubeId : null,
       web: normalizeFile(film.web || data.files?.find(f => String(f.filmId ?? f.film_id) === String(film.id) && f.kind === 'web')),
       original: normalizeFile(film.original || data.files?.find(f => String(f.filmId ?? f.film_id) === String(film.id) && f.kind === 'original'))
     }));
@@ -311,7 +313,7 @@ function renderGallery() {
   renderArchive(archive);
   if (gallery.contact) $('#care-contact').href = gallery.contact;
 
-  const first = films.find(f => f.web?.available) || films[0];
+  const first = films.find(f => f.web?.available || (youtubeDemo && f.youtubeId)) || films[0];
   if (first) selectFilm(first, { autoplay: false });
   else renderEmptyTheater();
 }
@@ -342,7 +344,7 @@ function renderReels() {
   }
   gallery.films.forEach((film, index) => {
     const number = String(index + 1).padStart(2, '0');
-    const canPlay = film.web?.available;
+    const canPlay = film.web?.available || (youtubeDemo && !!film.youtubeId);
     const poster = h('button', {
       class: 'reel-poster', type: 'button', disabled: !canPlay,
       'aria-label': canPlay ? `Assistir ${film.title}` : `${film.title}: versão para assistir em preparação`,
@@ -373,6 +375,7 @@ function renderReels() {
 }
 
 function downloadButton(film, extra = '') {
+  if (youtubeDemo) return h('a', {class:'btn btn-ghost '+extra, href:'https://www.youtube.com/watch?v='+film.youtubeId, target:'_blank', rel:'noopener'}, 'Abrir no YouTube');
   const original = film.original;
   if (!original?.available) {
     return h('span', { class: 'btn btn-quiet ' + extra, 'aria-disabled': 'true' }, 'Original em preparação');
@@ -404,7 +407,7 @@ function selectFilm(film, { autoplay = false, scroll = false } = {}) {
 
   stopPlayer();
   video.poster = film.poster || gallery.event.cover || '';
-  if (!film.web?.available) {
+  if (!film.web?.available && !(youtubeDemo && film.youtubeId)) {
     start.hidden = false;
     start.disabled = true;
     setChildren(start, h('span', { class: 'player-start-label' }, 'Versão para assistir em preparação'));
@@ -421,6 +424,15 @@ function selectFilm(film, { autoplay = false, scroll = false } = {}) {
 
 function play(film) {
   const video = $('#player');
+  if (youtubeDemo && film.youtubeId) {
+    const iframe = $('#youtube-player');
+    video.hidden = true;
+    iframe.hidden = false;
+    iframe.title = film.title + ' — YouTube';
+    iframe.src = 'https://www.youtube-nocookie.com/embed/' + film.youtubeId + '?autoplay=1&playsinline=1&rel=0';
+    $('#player-start').hidden = true;
+    return;
+  }
   if (isDemo) {
     const box = $('#player-error');
     box.querySelector('p').textContent = 'Demonstração: nenhum vídeo real é carregado. Com o backend ativo, o filme toca aqui com suporte a avanço e retomada.';
@@ -437,7 +449,10 @@ function play(film) {
 }
 
 function stopPlayer() {
+  const frame = $('#youtube-player');
+  if (frame) { frame.hidden = true; frame.removeAttribute('src'); }
   const video = $('#player');
+  video.hidden = false;
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -491,12 +506,17 @@ function renderArchive(archive) {
     return;
   }
   section.dataset.enabled = 'true';
+  if (youtubeDemo) {
+    text.textContent = 'Baixe um ZIP real com dois vídeos sintéticos e um arquivo de instruções. Os filmes do YouTube são apenas para assistir e não estão neste pacote.';
+    action.append(h('a', {class:'btn btn-primary btn-large', href:'/delivery-demo/sample.zip', download:'stoski-amostras.zip'}, icon('archive'), 'Baixar ZIP de teste'));
+    return;
+  }
   text.textContent = `${plural(archive.count, 'arquivo original', 'arquivos originais')} em um único pacote ZIP de ${formatBytes(archive.size)}, sem recompressão.`;
   [
     'Recomendado em computador, com internet estável (cabo ou Wi-Fi próximo ao roteador).',
     `Garanta pelo menos ${formatBytes(archive.size * 1.05, 0)} livres no disco de destino.`,
     `Tempo estimado: cerca de ${estimateDownload(archive.size)} a 100 Mbps.`,
-    'Se a conexão cair, retome pelo gerenciador de downloads do navegador.'
+    'Neste modo, se a conexão cair, reinicie o download do ZIP.'
   ].forEach(tip => tips.append(h('li', {}, tip)));
   const link = h('a', { class: 'btn btn-primary btn-large', href: ARCHIVE_URL, rel: 'noopener', download: '' },
     icon('archive'), 'Baixar coleção (ZIP)', h('span', { class: 'btn-size' }, formatBytes(archive.size)));
@@ -542,6 +562,7 @@ async function init() {
     const { createDemoClientTransport } = await import('./demo/mock-api.js');
     $('#demo-banner').hidden = false;
     isDemo = true;
+    youtubeDemo = demo === 'youtube';
     api = createApi({ transport: createDemoClientTransport(demo) });
     if (demo === 'pin' && !pendingToken) pendingToken = 'demo-token-0000000000';
   } else {
