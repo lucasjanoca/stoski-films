@@ -1,8 +1,8 @@
 // Upload multipart retomável direto para o R2 via URLs pré-assinadas.
 // Fluxo do contrato:
-//   POST /admin/uploads/init           → { upload_id, part_size_bytes, part_count }
-//   GET  /admin/uploads/:id            → { status, part_size_bytes, uploaded_parts: [{ part_number, etag, size_bytes }] }
-//   POST /admin/uploads/:id/parts      → { parts: [{ part_number, url }] }
+//   POST /admin/uploads/init           → { id, partSize, state }
+//   GET  /admin/uploads/:id?after=0    → { state, partSize, parts: [{ partNumber, etag, bytes }], nextAfter }
+//   POST /admin/uploads/:id/parts      → { url, headers, expiresIn }
 //   PUT  <url pré-assinada>            → cabeçalho ETag (CORS do R2 precisa expor ETag)
 //   POST /admin/uploads/:id/complete   → arquivo criado
 //   POST /admin/uploads/:id/abort
@@ -58,6 +58,7 @@ export function xhrPut(url, blob, { onProgress, signal, headers } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url, true);
+    xhr.timeout = 30 * 60 * 1000;
     // Send Content-MD5 header if provided - backend expects it for integrity check
     if (headers && headers['Content-MD5']) {
       xhr.setRequestHeader('Content-MD5', headers['Content-MD5']);
@@ -397,6 +398,7 @@ export class MultipartUpload extends EventTarget {
   }
 
   async cancel() {
+    if (['completed','canceled','completing'].includes(this.state)) return;
     const previous = this.state;
     ++this._generation;
     this.state = 'canceled';

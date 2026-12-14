@@ -394,6 +394,7 @@ async function submitEvent(e) {
     message: (data.message || '').trim() || null, expires_at: expires
   };
   const button = $('#event-submit');
+  if (button.disabled) return;
   button.disabled = true; button.dataset.loading = 'true';
   try {
     let saved;
@@ -892,6 +893,7 @@ async function submitLink(e) {
   const body = { label: demo ? form.label.value.trim() || null : null, expiresAt: expires, require_pin: form.require_pin.checked };
   if (form.require_pin.checked && pin) body.pin = pin;
   const button = $('#link-submit');
+  if (button.disabled) return;
   button.disabled = true; button.dataset.loading = 'true';
   try {
     const link = await api.post('/admin/events/' + encodeURIComponent(ev.id) + '/links', body);
