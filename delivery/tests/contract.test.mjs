@@ -52,3 +52,31 @@ test('multipart: calcula MD5 do Blob real, envia cabeçalho e ordena conclusão'
     assert.equal(upload.state,'completed');assert.deepEqual(sent.sort(),[1,2]);assert.deepEqual(complete.parts.map(p=>p.partNumber),[1,2]);assert.equal(upload.snapshot().ratio,1);
   }finally {globalThis.window=old;}
 });
+
+test('multipart retomado: percorre duas páginas e envia apenas parte ausente', async () => {
+  const old=globalThis.window;
+  globalThis.window=new EventTarget();
+  try {
+    const size=5*1024*1024;
+    const file=new File([new Uint8Array(size*2+9).fill(9)],'resume.mp4');
+    const pages=[]; const sent=[]; let complete;
+    const api={async get(path){
+      pages.push(path);
+      return path.endsWith('after=0') ? {state:'uploading',partSize:size,parts:[{partNumber:1,etag:'1'.repeat(32),bytes:size}],nextAfter:1} : {state:'uploading',partSize:size,parts:[{partNumber:2,etag:'2'.repeat(32),bytes:size}],nextAfter:null};
+    },async post(path,body){
+      if(path.endsWith('/parts'))return {url:'https://example.invalid/'+body.partNumber,headers:{'Content-MD5':body.md5},expiresIn:300};
+      if(path.endsWith('/complete')){complete=body;return {id:'u1'};}
+      throw Error(path);
+    }};
+    const upload=new MultipartUpload({api,file,eventId:'e1',kind:'web',title:'A',resume:{uploadId:'u1',partSize:size},putPart:async(url,blob,{headers})=>{
+      sent.push(Number(url.split('/').at(-1)));
+      assert.equal(blob.size,9);
+      assert.equal(headers['Content-MD5'],createHash('md5').update(Buffer.from(await blob.arrayBuffer())).digest('base64'));
+      return {etag:'3'.repeat(32)};
+    }});
+    await upload.start();
+    assert.equal(upload.state,'completed');
+    assert.deepEqual(pages,['/admin/uploads/u1?after=0','/admin/uploads/u1?after=1']);
+    assert.deepEqual(sent,[3]);assert.deepEqual(complete.parts.map(p=>p.partNumber),[1,2,3]);
+  }finally {globalThis.window=old;}
+});

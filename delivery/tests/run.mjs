@@ -581,7 +581,7 @@ async function adminTests() {
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev2');
     await page.waitForSelector('.expiry');
     await page.click('.expiry .chip:has-text("+30")');
-    await waitFor(page, () => document.querySelector('.toast'));
+    await page.locator('.toast').first().waitFor({state:'visible'});
     const patch = db.calls.find(c => c.key === 'PATCH /admin/events/ev2');
     const days = (new Date(patch.body.expiresAt) - Date.now()) / 86400000;
     assert(days > 33 && days < 36, 'nova validade ≈ 34 dias, obtido ' + days.toFixed(1));

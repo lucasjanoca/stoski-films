@@ -446,9 +446,9 @@ async function extendEvent(ev, days) {
 
 async function setEventExpiry(ev, dateInput) {
   const expires_at = endOfDayIso(dateInput);
-  if (!expires_at) return toast('Escolha uma data válida.', 'error');
+  if (!expires_at || Date.parse(expires_at) <= Date.now()) return toast('Escolha uma data futura válida.', 'error');
   if (parseDate(expires_at) < parseDate(ev.expires_at)) {
-    const ok = await confirmAction({ title: 'Reduzir a validade?', text: `O acesso do cliente terminará em ${formatDate(expires_at)}. Se a data já passou, ele perde o acesso imediatamente.`, ok: 'Reduzir validade' });
+    const ok = await confirmAction({ title: 'Reduzir a validade?', text: `O acesso do cliente terminará em ${formatDate(expires_at)}. Use a revogação de links ou a exclusão da entrega para encerrar o acesso imediatamente.`, ok: 'Reduzir validade' });
     if (!ok) return;
   }
   try {
@@ -1019,7 +1019,7 @@ async function init() {
     auth = createDemoAuth();
     const transport = mock.createDemoAdminTransport(demo);
     api = createApi({ transport });
-    putPart = mock.demoPutPart;
+    putPart = transport.putPart;
     Object.assign(FEATURES, { eventLinksList: true, activityLog: true });
   } else {
     try {

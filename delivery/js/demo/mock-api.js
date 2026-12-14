@@ -147,7 +147,7 @@ export function createDemoAdminTransport(state) {
   const ev = id => db.events.find(e => e.id === id) || (() => { throw new ApiError('not_found', '', 404); })();
   const log = (type, event_id, detail) => db.activity.unshift({ id: ++db.seq, at: new Date().toISOString(), type, event_id, detail, actor: 'Você (demonstração)' });
 
-  return async (method, rawPath, body) => {
+  const transport = async (method, rawPath, body) => {
     await delay(state === 'slow' ? 1400 : 260);
     if (state === 'forbidden') throw new ApiError('forbidden', '', 403);
     if (state === 'offline-api') throw new ApiError('not_found', '', 404);
@@ -245,6 +245,14 @@ export function createDemoAdminTransport(state) {
     }
     throw new ApiError('not_found', 'Rota não simulada: ' + method + ' ' + path, 404);
   };
+  transport.putPart = async (url, blob, opts) => {
+    const { etag } = await demoPutPart(url, blob, opts);
+    const [, id, n] = /^demo:\/\/([^/]+)\/(\d+)$/.exec(url) || [];
+    const upload = db.uploads.get(id);
+    if (upload?.state === 'uploading') upload.parts.set(Number(n), {etag, size:blob.size});
+    return {etag};
+  };
+  return transport;
 }
 
 /** Simula o PUT de uma parte a ~60 MB/s, respeitando pausa/cancelamento. */
