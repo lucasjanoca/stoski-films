@@ -507,8 +507,8 @@ function renderArchive(archive) {
   }
   section.dataset.enabled = 'true';
   if (youtubeDemo) {
-    text.textContent = 'Baixe um ZIP real com dois vídeos sintéticos e um arquivo de instruções. Os filmes do YouTube são apenas para assistir e não estão neste pacote.';
-    action.append(h('a', {class:'btn btn-primary btn-large', href:'/delivery-demo/sample.zip', download:'stoski-amostras.zip'}, icon('archive'), 'Baixar ZIP de teste'));
+    text.textContent = 'Baixe os mesmos dois filmes completos desta galeria, em WebM 720p, com créditos e licença CC BY 3.0. O ZIP tem aproximadamente 294 MB.';
+    action.append(h('a', {class:'btn btn-primary btn-large', href:'/delivery-demo/sample.zip', download:'stoski-filmes-demo.zip'}, icon('archive'), 'Baixar os dois filmes (ZIP)'));
     return;
   }
   text.textContent = `${plural(archive.count, 'arquivo original', 'arquivos originais')} em um único pacote ZIP de ${formatBytes(archive.size)}, sem recompressão.`;

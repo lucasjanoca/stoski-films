@@ -58,19 +58,10 @@ jobs:
           curl -fLsS --max-time 30 "$origin/delivery-demo/js/demo/mock-api.js" -o /tmp/demo.js
           grep -q 'YE7VzlLtp-4' /tmp/demo.js
           grep -q 'eRsGyueVLvQ' /tmp/demo.js
-          curl -fLsS --max-time 30 "$origin/delivery-demo/sample.zip" -o /tmp/stoski-amostras.zip
-          python -m zipfile -t /tmp/stoski-amostras.zip
-          python - <<'PY'
-          import zipfile
-          with zipfile.ZipFile('/tmp/stoski-amostras.zip') as z:
-              assert len(z.namelist()) == 3
-              assert z.testzip() is None
-              for f in z.namelist():
-                  if f.endswith('.mp4'):
-                      data = z.read(f)
-                      assert len(data) == 1495 and data[4:8] == b'ftyp'
-              print('ZIP hospedado: 2 MP4 sintéticos e instruções, CRC validado.')
-          PY
+          location=$(curl -sS -o /dev/null -w '%{redirect_url}' "$origin/delivery-demo/sample.zip")
+          test "$location" = 'https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip'
+          curl -fIL --max-time 45 "$location"
+          echo 'ZIP dos filmes completos publicado; duração e CRC validados pelo workflow Package licensed demo films.'
           code=$(curl -sS --max-time 30 -o /tmp/denied.json -w '%{http_code}' "$origin/api/delivery/v1/archive")
           test "$code" = 401
           echo 'API privada continua bloqueada sem sessão.'

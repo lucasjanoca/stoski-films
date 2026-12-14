@@ -1,6 +1,5 @@
 // Isolated, explicit public preview. No customer data and no auth bypass for the real API.
 import backend from './index.mjs';
-import {demoZip} from './demo-zip.mjs';
 import {files} from './preview-assets.mjs';
 const demoHost='stoski-delivery-homolog.lucas-janoca.workers.dev';
 const previewHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive','Referrer-Policy':'strict-origin-when-cross-origin','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self'; media-src 'self'; form-action 'self'"};
@@ -12,8 +11,7 @@ export default {
   if(path==='/delivery-demo'||path==='/delivery-demo/'&&url.searchParams.get('demo')!=='youtube')return Response.redirect(url.origin+'/delivery-demo/?demo=youtube',302);
   if(path==='/delivery-demo/sample.zip'){
    if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405});
-   const zip=demoZip();
-   return new Response(request.method==='HEAD'?null:zip,{headers:{...previewHeaders,'Content-Type':'application/zip','Content-Disposition':'attachment; filename="stoski-amostras.zip"','Content-Length':String(zip.length)}});
+   return new Response(null,{status:302,headers:{...previewHeaders,Location:"https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip"}});
   }
   if(Object.hasOwn(files,path)){
    if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405});
