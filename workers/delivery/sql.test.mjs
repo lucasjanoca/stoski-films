@@ -9,7 +9,7 @@ const session = '20000000-0000-4000-8000-000000000000';
 const editor = '30000000-0000-4000-8000-000000000000';
 before(async () => {
   await db.exec(await readFile(new URL('./test/supabase-fixture.sql', import.meta.url), 'utf8'));
-  for (const migration of ['20261209060900_stoski_cms_baseline.sql', '20261209061000_stoski_cms_security.sql', '20261209061100_stoski_delivery.sql', '20261214212232_stoski_release_authorization.sql']) {
+  for (const migration of ['20261209060900_stoski_cms_baseline.sql', '20261209061000_stoski_cms_security.sql', '20261209061100_stoski_delivery.sql', '20261214212232_stoski_release_authorization.sql', '20261214213238_stoski_owner_guard.sql']) {
     await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'));
   }
   await db.exec(`
@@ -42,6 +42,11 @@ test('RLS e grants negam leitura direta e RPC privilegiada ao navegador', async 
 test('MFA valida AAL, fator verificado e sessão pertencente ao administrador', async () => {
   await assert.rejects(db.query('select private.stoski_enable_mfa()'), { code: 'P0001' });
   await db.query("insert into auth.mfa_factors values($1,'verified')", [user]);
+  await assert.rejects(db.transaction(async tx => {
+    await tx.query("update public.stoski_admins set role='owner' where user_id=$1", [editor]);
+    await tx.query('select private.stoski_enable_mfa()');
+  }), {code:'P0001'});
+  assert.equal((await db.query("select has_column_privilege('authenticated','public.stoski_admins','user_id','update') as rebind")).rows[0].rebind,false);
   await db.query('select private.stoski_enable_mfa()');
   for (const [sub, aal, expected] of [[user,'aal1',null], [editor,'aal2',null], [user,'aal2','owner']]) {
     await db.transaction(async tx => {

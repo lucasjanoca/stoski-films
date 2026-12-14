@@ -2,7 +2,7 @@
 
 ## Estado dos recursos
 
-Para a implantação atual, siga [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md). Os passos de banco descartável abaixo não se aplicam ao Identity existente. A função privada de ativação gradual existe no ambiente reproduzido pelas migrations históricas, não no Identity.
+Para a implantação atual, siga [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md). Os passos de banco descartável abaixo não se aplicam ao Identity existente. A ativação gradual foi preparada no Identity pela migration 20261214213238 e permanece desligada.
 
 O projeto Supabase do CMS é compartilhado com outros sites e estava saudável na consulta. As tabelas Stoski existentes tinham RLS ativo. O bucket `stoski-media` serve mídia pública do CMS. A migration versiona suas políticas e restringe a listagem via Storage aos administradores. Os URLs públicos existentes continuam servindo mídia.
 
@@ -24,7 +24,7 @@ A exclusão agendada revoga a seleção imediatamente e mantém a reserva até a
 ## Acesso administrativo e recuperação
 
 - Autorize o e-mail no CMS e envie o convite pela operação administrativa do Supabase Auth. Para senha esquecida, use a emissão administrativa de link de recuperação. Configure os templates para encaminhar `TokenHash` ao endereço exato de `admin.html` do ambiente, com `type=invite` ou `type=recovery`. Use `{{ .TokenHash }}` com origem fixa do ambiente. O admin remove o hash do endereço, verifica o OTP com o Supabase, define a senha e solicita novo login. Restrinja Redirect URLs ao host controlado. Os templates e o SMTP do projeto compartilhado exigem coordenação com os outros sites.
-- Antes de exigir AAL2 no CMS em produção, valide o acesso de um proprietário real, confirme o e-mail e conclua MFA TOTP no painel atualizado. Teste um novo login com o autenticador. A operação `select private.stoski_enable_mfa();` falha sem proprietário ativo, confirmado e com fator verificado. A API de entrega exige AAL2 independentemente dessa ativação gradual do CMS.
+- Antes de exigir AAL2 no CMS em produção, valide o acesso de todos os proprietários reais, confirme o e-mail e conclua MFA TOTP no painel atualizado. Teste um novo login com o autenticador. A operação `select private.stoski_enable_mfa();` exige todos os proprietários ativos com e-mail confirmado e fator verificado. A API de entrega exige AAL2 independentemente dessa ativação gradual do CMS.
 - Para perda do fator, use o procedimento de recuperação do responsável pela conta Supabase. Confirme a identidade do proprietário por um canal previamente estabelecido, registre a intervenção, revogue sessões antigas e remova apenas o fator perdido usando o mecanismo administrativo do Supabase Auth. Em seguida, confirme a senha pelo canal de recuperação e cadastre novo TOTP no painel para voltar a AAL2. Valide esse caminho com conta de teste antes da ativação. Preserve o acesso administrativo ao projeto Supabase com MFA próprio e mantenha pelo menos um proprietário adicional se a operação permitir.
 - Se o proprietário perder simultaneamente e-mail, fator e acesso à administração Supabase, a recuperação depende do titular da organização junto ao provedor. A central não cria códigos de recuperação de MFA nem envia convites automaticamente.
 
