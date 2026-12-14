@@ -1,0 +1,70 @@
+name: Package licensed demo films
+on:
+  push:
+    branches: [codex/integracao-claude-free-20261214]
+    paths: ['.github/workflows/delivery-demo-films.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: delivery-demo-films
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Download the two complete CC BY films from Wikimedia Commons
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/stoski-demo
+          cd /tmp/stoski-demo
+          curl -fL --retry 2 --max-time 180 --max-filesize 400000000 -A 'InfoTech-StoskiFilms-Demo/1.0 (https://infotech-io.com.br)' 'https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.720p.vp9.webm' -o Big-Buck-Bunny.webm
+          curl -fL --retry 2 --max-time 180 --max-filesize 400000000 -A 'InfoTech-StoskiFilms-Demo/1.0 (https://infotech-io.com.br)' 'https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.720p.vp9.webm' -o Sintel.webm
+          cat > CREDITOS.txt <<'EOF'
+          Filmes completos de demonstração; não são produções da Stoski Films.
+          Big Buck Bunny (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org
+          https://peach.blender.org/about/
+          Sintel (c) copyright Blender Foundation | www.sintel.org
+          https://durian.blender.org/sharing/
+          Ambos licenciados sob Creative Commons Attribution 3.0:
+          https://creativecommons.org/licenses/by/3.0/
+          Arquivos: transcodificações 720p WebM da Wikimedia Commons, sem cortes adicionais.
+          https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm
+          https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm
+          EOF
+          python - <<'PY'
+          import pathlib,subprocess,json,zipfile
+          files=[('Big-Buck-Bunny.webm',590,650),('Sintel.webm',880,900)]
+          for name,minimum,maximum in files:
+              p=pathlib.Path(name)
+              assert p.stat().st_size>1_000_000
+              probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-of','json',name]))
+              duration=float(probe['format']['duration'])
+              assert minimum<=duration<=maximum,(name,duration)
+              assert any(s['codec_type']=='video' for s in probe['streams'])
+              print(name,duration,p.stat().st_size)
+          with zipfile.ZipFile('stoski-filmes-demo.zip','w',compression=zipfile.ZIP_STORED) as z:
+              for name,_,_ in files:z.write(name)
+              z.write('CREDITOS.txt')
+          with zipfile.ZipFile('stoski-filmes-demo.zip') as z:
+              assert z.testzip() is None
+              assert len(z.namelist())==3
+          PY
+          sha256sum stoski-filmes-demo.zip
+      - name: Publish only the verified public demo ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=delivery-demo-films-v1
+          asset=/tmp/stoski-demo/stoski-filmes-demo.zip
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Stoski Films — filmes públicos de demonstração' --notes 'Big Buck Bunny e Sintel completos (Blender Foundation, CC BY 3.0). Atribuições no ZIP; nenhum dado de cliente.'
+          fi
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | {name,size,url}'
+          curl -fIL --max-time 30 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/stoski-filmes-demo.zip"
