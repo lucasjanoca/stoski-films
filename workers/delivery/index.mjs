@@ -388,13 +388,13 @@ async function dispatch(request, env) {
     return access(request, url, path[1], db, env);
   }
   requireValue(request.method === 'GET', 404, 'NOT_FOUND');
-  const { event, verified } = await getSession(request, db, path.join('/') === 'session');
+  const { event, verified, link } = await getSession(request, db, path.join('/') === 'session');
   if (path.join('/') === 'session') return ok(verified ? { pinRequired: false, eventId: event.id } : { pinRequired: true });
   if (path.join('/') === 'gallery') {
     const files = await db(table('files'), { event_id: eq(event.id), state: 'eq.ready', order: 'id.asc', limit: 500 });
     const films = await db(table('films'), { event_id: eq(event.id), select: 'id,title', limit: 500 });
     const publishedFilms = new Set(files.map(file => file.film_id));
-    return ok({ event: { id: event.id, title: event.title, expiresAt: event.expires_at },
+    return ok({ event: { id: event.id, title: event.title, expiresAt: new Date(Math.min(Date.parse(event.expires_at), Date.parse(link.expires_at))).toISOString() },
       films: films.filter(film => publishedFilms.has(film.id)), files: files.map(publicFile) });
   }
   if (path.join('/') === 'archive') throw new ApiError(501, 'ARCHIVE_DISABLED');

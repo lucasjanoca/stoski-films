@@ -64,7 +64,7 @@ export function createDemoClientTransport(state) {
     }
     if (path === '/access/verify-pin') {
       if (attempts <= 0) throw new ApiError('pin_locked', '', 429);
-      if (body?.pin === '2468') { pinOk = true; return { status: 'active' }; }
+      if (body?.pin === '246810') { pinOk = true; return { status: 'active' }; }
       attempts--;
       if (attempts <= 0) throw new ApiError('pin_locked', '', 429);
       throw new ApiError('pin_invalid', 'PIN incorreto.', 401, { attempts_remaining: attempts });
@@ -166,6 +166,7 @@ export function createDemoAdminTransport(state) {
       const e = ev(m[1]);
       if (method === 'PATCH') {
         Object.assign(e, body);
+        if (body.expiresAt) e.expires_at = body.expiresAt;
         if (body.expires_at) e.status = new Date(body.expires_at) > Date.now() ? 'active' : 'expired';
         log(body.expires_at ? 'event.extended' : 'event.updated', e.id);
         return clone(e);

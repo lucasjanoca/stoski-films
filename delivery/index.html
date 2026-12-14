@@ -46,8 +46,8 @@
       <p class="view-text">Por segurança, esta entrega pede um código. Ele foi enviado separadamente pela Stoski Films.</p>
       <form id="pin-form" class="pin-form" novalidate>
         <label for="pin-input" class="field-label">PIN de acesso</label>
-        <input id="pin-input" name="pin" class="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required aria-describedby="pin-help pin-error">
-        <p id="pin-help" class="field-help">De 4 a 8 números.</p>
+        <input id="pin-input" name="pin" class="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required aria-describedby="pin-help pin-error">
+        <p id="pin-help" class="field-help">De 6 a 12 números.</p>
         <p id="pin-error" class="field-error" role="alert"></p>
         <button class="btn btn-primary btn-block" type="submit">Entrar na sala</button>
       </form>

@@ -17,7 +17,7 @@ while IFS= read -r -d '' path; do
   [[ -f "$path" && ! -L "$path" ]] || continue
   case "$path" in
     *.html|*.css|*.js|*.mjs|*.svg|*.webp|*.png|*.jpg|*.jpeg|*.ico|*.avif|*.woff2)
-      [[ "$path" != */.* && "$path" != */node_modules/* ]] || continue
+      [[ "$path" != */.* && "$path" != */node_modules/* && "$path" != delivery/tests/* && "$path" != delivery/js/admin/test* ]] || continue
       install -D -m 0644 -- "$path" "$out/$path"
       ;;
   esac

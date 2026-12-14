@@ -3,12 +3,12 @@
 import { formatBytes } from '../core/format.js';
 import { STORAGE_ALERTS } from './config.js';
 
-export const MAX_FILE_BYTES = 50 * 1024 ** 3; // 50 GB
+export const MAX_FILE_BYTES = 50_000_000_000; // 50 GB
 export const WEB_RECOMMENDED_MAX = 15 * 1024 ** 3;
 
 export const ALLOWED = {
-  original: ['mp4', 'mov', 'm4v', 'mxf', 'mkv'],
-  web: ['mp4', 'm4v']
+  original: ['mp4', 'mov', 'm4v', 'mxf', 'mkv', 'webm'],
+  web: ['mp4', 'm4v', 'webm']
 };
 
 const MIME_BY_EXT = { mp4: 'video/mp4', m4v: 'video/x-m4v', mov: 'video/quicktime', mxf: 'application/mxf', mkv: 'video/x-matroska' };
@@ -19,7 +19,8 @@ export function extensionOf(name = '') {
 }
 
 export function contentTypeFor(file) {
-  return file.type || MIME_BY_EXT[extensionOf(file.name)] || 'application/octet-stream';
+  const ext = extensionOf(file.name);
+  return ({mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm'})[ext] || 'application/octet-stream';
 }
 
 export function suggestKind(file) {
@@ -58,9 +59,9 @@ export function validateUpload(file, kind, storage = null, reservedBytes = 0) {
     warnings.push(`Versão web com ${formatBytes(size)} pode travar em celulares. Recomendado: H.264 1080p, cerca de 8 Mbps.`);
   }
 
-  if (storage && Number(storage.quota_bytes) > 0) {
-    const quota = Number(storage.quota_bytes);
-    const used = (Number(storage.used_bytes) || 0) + (Number(storage.reserved_bytes) || 0) + reservedBytes;
+  if (storage && Number(storage.limitBytes ?? storage.quota_bytes) > 0) {
+    const quota = Number(storage.limitBytes ?? storage.quota_bytes);
+    const used = (Number(storage.committedBytes ?? storage.used_bytes) || 0) + (Number(storage.reservedBytes ?? storage.reserved_bytes) || 0) + reservedBytes;
     const free = quota - used;
     if (size > free) errors.push(`Espaço insuficiente: restam ${formatBytes(Math.max(free, 0))} de ${formatBytes(quota)}.`);
     else if ((used + size) / quota >= STORAGE_ALERTS.warn) {

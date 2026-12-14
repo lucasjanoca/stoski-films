@@ -114,7 +114,7 @@
       <div class="field"><label for="ln-label">Para quem é este link</label><input id="ln-label" name="label" maxlength="80" placeholder="Noivos, mãe da noiva…"></div>
       <div class="field"><label for="ln-expires">Válido até</label><input id="ln-expires" name="expires_at" type="date" required><p class="field-help" id="ln-expires-help"></p></div>
       <label class="check"><input type="checkbox" id="ln-require-pin" name="require_pin" checked> Exigir PIN de acesso (recomendado)</label>
-      <div class="field" id="ln-pin-field"><label for="ln-pin">PIN (opcional)</label><input id="ln-pin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" placeholder="Deixe vazio para gerar automaticamente"><p class="field-error" data-error-for="pin"></p></div>
+      <div class="field" id="ln-pin-field"><label for="ln-pin">PIN de acesso</label><input id="ln-pin" name="pin" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Informe de 6 a 12 números"><p class="field-error" data-error-for="pin"></p></div>
       <p class="field-error" id="link-form-error" role="alert"></p>
       <div class="dialog-actions">
         <button class="btn btn-ghost" type="button" data-close>Cancelar</button>

@@ -67,14 +67,14 @@ const STATES = {
 };
 
 function stateForError(error) {
-  switch (error?.code) {
+  switch (error?.code?.toLowerCase()) {
     case 'link_expired': case 'event_expired': case 'access_expired': case 'gone': return 'expired';
     case 'link_revoked': case 'access_revoked': return 'revoked';
-    case 'session_expired': return 'session_expired';
-    case 'invalid_token': case 'link_not_found': case 'not_found': return 'invalid';
+    case 'session_invalid': case 'session_expired': return 'session_expired';
+    case 'link_invalid': case 'invalid_token': case 'link_not_found': case 'not_found': return 'invalid';
     case 'rate_limited': return 'rate_limited';
     case 'pin_locked': return 'pin_locked';
-    case 'unauthorized': case 'forbidden': case 'session_missing': case 'pin_required': return 'unauthorized';
+    case 'unauthorized': case 'forbidden': case 'session_required': case 'session_missing': case 'pin_required': return 'unauthorized';
     case 'network_error': case 'timeout': return 'network';
     default: return 'error';
   }
@@ -110,7 +110,8 @@ function showMessage(key) {
 function takeTokenFromUrl() {
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
   const query = new URLSearchParams(location.search);
-  const token = hash.get('t') || query.get('t');
+  const rawHash = location.hash.slice(1);
+  const token = hash.get('t') || (/^[a-f0-9]{64}$/.test(rawHash) ? rawHash : null) || query.get('t');
   if (token) {
     query.delete('t');
     const qs = query.toString();
@@ -129,10 +130,10 @@ async function boot() {
       const token = pendingToken;
       pendingToken = null;
       const result = await api.post('/access/exchange', { token });
-      if (result?.status === 'pin_required') return showPin();
+      if (result?.pinRequired === true || result?.status === 'pin_required') return showPin();
     }
     const session = await api.get('/session');
-    if (session?.status === 'pin_required') return showPin();
+    if (session?.pinRequired === true || session?.status === 'pin_required') return showPin();
     await loadGallery();
   } catch (error) {
     showMessage(stateForError(error));
@@ -155,8 +156,8 @@ async function submitPin(event) {
   const button = event.submitter || $('#pin-form button[type="submit"]');
   const pin = input.value.replace(/\D/g, '');
   input.value = pin;
-  if (!/^\d{4,8}$/.test(pin)) {
-    errorEl.textContent = 'Digite de 4 a 8 números.';
+  if (!/^\d{6,12}$/.test(pin)) {
+    errorEl.textContent = 'Digite de 6 a 12 números.';
     input.setAttribute('aria-invalid', 'true');
     input.focus();
     return;
@@ -170,7 +171,7 @@ async function submitPin(event) {
     show('loading');
     await loadGallery();
   } catch (error) {
-    if (error.code === 'pin_invalid') {
+    if (['pin_invalid', 'pin_invalid_or_locked'].includes(error.code?.toLowerCase())) {
       const left = error.details?.attempts_remaining;
       errorEl.textContent = 'PIN incorreto.' + (Number.isFinite(left) ? ` ${plural(left, 'tentativa restante', 'tentativas restantes')}.` : ' Confira e tente novamente.');
       input.setAttribute('aria-invalid', 'true');
@@ -194,9 +195,9 @@ function normalizeFile(file) {
   if (id === undefined || id === null) return null;
   return {
     id: String(id),
-    size: Number(file.size_bytes) || 0,
-    filename: file.filename || '',
-    mime: file.mime_type || '',
+    size: Number(file.bytes ?? file.size_bytes) || 0,
+    filename: file.name || file.filename || '',
+    mime: file.mime || file.mime_type || '',
     available: file.available !== false && (file.status ? file.status === 'ready' : true)
   };
 }
@@ -213,13 +214,13 @@ export function normalizeGallery(data = {}) {
       duration: Number(film.duration_seconds) || 0,
       order: Number.isFinite(film.order) ? film.order : index,
       poster: film.poster_url || '',
-      web: normalizeFile(film.web),
-      original: normalizeFile(film.original)
+      web: normalizeFile(film.web || data.files?.find(f => String(f.filmId ?? f.film_id) === String(film.id) && f.kind === 'web')),
+      original: normalizeFile(film.original || data.files?.find(f => String(f.filmId ?? f.film_id) === String(film.id) && f.kind === 'original'))
     }));
   } else if (Array.isArray(data.files)) {
     const groups = new Map();
     data.files.forEach((file, index) => {
-      const key = String(file.film_id ?? file.title ?? file.id);
+      const key = String(file.filmId ?? file.film_id ?? file.title ?? file.id);
       if (!groups.has(key)) {
         groups.set(key, { id: key, title: file.title || `Filme ${groups.size + 1}`, subtitle: file.description || '', duration: 0, order: file.order ?? index, poster: '', web: null, original: null });
       }
@@ -241,7 +242,7 @@ export function normalizeGallery(data = {}) {
       location: event.location || '',
       message: event.message || '',
       cover: event.cover?.url || event.cover_url || '',
-      expiresAt: event.access?.expires_at || event.expires_at || ''
+      expiresAt: event.expiresAt || event.access?.expires_at || event.expires_at || ''
     },
     films,
     archive: {
@@ -546,7 +547,7 @@ async function init() {
   }
   setChildren($('#view-pin .state-mark'), icon('lock', 'icon icon-lg'));
   $('#pin-form').addEventListener('submit', submitPin);
-  $('#pin-input').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8); });
+  $('#pin-input').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 12); });
   $('#player').addEventListener('error', onVideoError);
   $('#player-error button').addEventListener('click', () => current && play(current));
   boot();

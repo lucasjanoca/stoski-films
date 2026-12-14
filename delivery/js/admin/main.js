@@ -42,7 +42,7 @@ const ERROR_TEXT = {
   server_error: 'O servidor encontrou um problema. Tente novamente em instantes.'
 };
 function errorText(error) {
-  return ERROR_TEXT[error?.code] || error?.message || UPLOAD_ERRORS[error?.code] || 'Algo não saiu como esperado.';
+  return ERROR_TEXT[error?.code] || ERROR_TEXT[error?.code?.toLowerCase()] || UPLOAD_ERRORS[error?.code] || error?.message || 'Algo não saiu como esperado.';
 }
 
 function toast(message, tone = 'info') {
@@ -54,7 +54,7 @@ function toast(message, tone = 'info') {
 
 function eventStatus(ev) {
   const days = daysUntil(ev.expires_at);
-  if (ev.status === 'expired' || (days !== null && days <= 0)) return { key: 'expired', label: 'Expirada' };
+  if (ev.deleting || ev.status === 'expired' || (days !== null && days <= 0)) return { key: 'expired', label: 'Expirada' };
   if (ev.status === 'draft') return { key: 'draft', label: 'Rascunho' };
   if (days !== null && days <= 7) return { key: 'expiring', label: days === 1 ? 'Expira amanhã' : `Expira em ${days} dias` };
   return { key: 'active', label: 'Ativa' };
@@ -133,8 +133,8 @@ async function checkAccess() {
   try {
     state.storage = await api.get('/admin/storage');
   } catch (error) {
-    if (error.code === 'unauthorized') return gate('Sessão expirada', 'Entre novamente pelo painel administrativo.', [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]);
-    if (error.code === 'forbidden') return gate('Acesso não autorizado', 'Sua conta não tem permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html' }, 'Voltar ao painel')]);
+    if (error.status === 401 || error.code === 'unauthorized') return gate('Sessão expirada', 'Entre novamente pelo painel administrativo.', [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]);
+    if (error.status === 403 || error.code === 'forbidden') return gate('Acesso não autorizado', 'Sua conta não tem permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html' }, 'Voltar ao painel')]);
     const notReady = error.code === 'not_found' || error.status === 404 || error.code === 'invalid_response';
     return gate(notReady ? 'Módulo de entregas ainda não conectado' : 'Não foi possível conectar',
       notReady ? 'A API de entregas ainda não está disponível neste ambiente. Nenhum dado foi alterado.' : errorText(error),
@@ -174,9 +174,9 @@ function upsertEvent(ev) {
 
 function storageNumbers() {
   const s = state.storage || {};
-  const quota = Number(s.quota_bytes) || 0;
-  const used = Number(s.used_bytes) || 0;
-  const reserved = (Number(s.reserved_bytes) || 0);
+  const quota = Number(s.limitBytes ?? s.quota_bytes) || 0;
+  const used = Number(s.committedBytes ?? s.used_bytes) || 0;
+  const reserved = (Number(s.reservedBytes ?? s.reserved_bytes) || 0);
   const ratio = quota ? (used + reserved) / quota : 0;
   return { quota, used, reserved, ratio, level: storageLevel(ratio) };
 }
@@ -430,7 +430,7 @@ function showFieldErrors(form, errors) {
 async function extendEvent(ev, days) {
   const expires_at = addDaysIso(ev.expires_at, days);
   try {
-    const saved = await api.patch('/admin/events/' + encodeURIComponent(ev.id), { expires_at });
+    const saved = await api.patch('/admin/events/' + encodeURIComponent(ev.id), { expiresAt: expires_at });
     upsertEvent({ ...saved, expires_at: saved?.expires_at || expires_at });
     toast(`Acesso prorrogado até ${formatDate(expires_at)}.`, 'success');
     route();
@@ -445,7 +445,7 @@ async function setEventExpiry(ev, dateInput) {
     if (!ok) return;
   }
   try {
-    const saved = await api.patch('/admin/events/' + encodeURIComponent(ev.id), { expires_at });
+    const saved = await api.patch('/admin/events/' + encodeURIComponent(ev.id), { expiresAt: expires_at });
     upsertEvent({ ...saved, expires_at: saved?.expires_at || expires_at });
     toast('Validade atualizada.', 'success');
     route();
@@ -546,9 +546,13 @@ async function loadFiles(ev, box) {
   loading(box, 'Carregando arquivos…');
   try {
     const data = await api.get('/admin/events/' + encodeURIComponent(ev.id) + '/files');
-    state.files.set(String(ev.id), Array.isArray(data) ? data : (data?.files || []));
+    state.files.set(String(ev.id), (Array.isArray(data) ? data : (data?.files || [])).map(normalizeAdminFile));
   } catch (error) { return failure(box, error, () => loadFiles(ev, box)); }
   renderFiles(ev, box);
+}
+
+function normalizeAdminFile(f) {
+  return { ...f, film_id: f.filmId ?? f.film_id, filename: f.name ?? f.filename, size_bytes: f.bytes ?? f.size_bytes, status: f.state ?? f.status ?? 'ready' };
 }
 
 function groupFilms(files) {
@@ -798,7 +802,7 @@ function onUploadCompleted(ev, item, result) {
   toast(`"${item.title}" enviado com sucesso.`, 'success');
   if (result && typeof result === 'object' && result.id) {
     const list = state.files.get(String(ev.id)) || [];
-    state.files.set(String(ev.id), [...list.filter(f => f.id !== result.id), result]);
+    state.files.set(String(ev.id), [...list.filter(f => f.id !== result.id), normalizeAdminFile(result)]);
   }
   const box = document.querySelector('#view-event:not([hidden]) .files-box');
   if (box && location.hash === '#/entregas/' + encodeURIComponent(ev.id)) loadFiles(ev, box);
@@ -871,7 +875,8 @@ async function submitLink(e) {
   e.preventDefault();
   const form = e.target;
   const ev = state.editing;
-  const expires = endOfDayIso(form.expires_at.value);
+  const requestedExpiry = endOfDayIso(form.expires_at.value);
+  const expires = requestedExpiry && toDateInput(ev.expires_at) === form.expires_at.value ? ev.expires_at : requestedExpiry;
   const pin = form.pin.value.trim();
   const errors = {};
   if (form.require_pin.checked && !/^\d{6,12}$/.test(pin)) errors.pin = 'O PIN deve ter de 6 a 12 números.';
@@ -884,7 +889,7 @@ async function submitLink(e) {
   try {
     const link = await api.post('/admin/events/' + encodeURIComponent(ev.id) + '/links', body);
     const url = link.url || (link.token ? location.origin + '/delivery/#t=' + encodeURIComponent(link.token) : '');
-    const stored = { ...link, label: link.label ?? body.label, expires_at: link.expires_at || expires, require_pin: link.require_pin ?? body.require_pin, created_at: link.created_at || new Date().toISOString() };
+    const stored = { ...link, label: link.label ?? body.label, expires_at: link.expiresAt || link.expires_at || expires, require_pin: link.require_pin ?? body.require_pin, created_at: link.created_at || new Date().toISOString() };
     delete stored.token; delete stored.url; delete stored.pin;
     const list = state.links.get(String(ev.id)) || [];
     state.links.set(String(ev.id), [stored, ...list]);
