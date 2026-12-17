@@ -74,8 +74,8 @@
 .player-error p{margin:0;font-size:14px;color:#f3cfc8}
 .now{display:grid;gap:10px;padding-bottom:6px}
 .now-title{margin:0;font-family:var(--display);font-size:clamp(26px,2.6vw,38px);font-weight:500;letter-spacing:-.035em;line-height:1.05}
-.now-meta{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
-.now-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+#now-meta{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
+#now-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 
 /* Lista de filmes */
 .reels{padding:clamp(72px,9vw,128px) var(--pad);max-width:calc(1240px + var(--pad)*2);margin:0 auto;width:100%}
@@ -140,7 +140,7 @@
   .theater{padding:52px 0 56px;gap:22px}
   .theater-frame{border-radius:0}
   .now{padding:0 20px}
-  .now-actions .btn{width:100%}
+  #now-actions .btn{width:100%}
   .reels{padding:64px 20px}
   .reel{grid-template-columns:1fr;gap:14px;padding:22px 0}
   .reel[data-active]:before{left:-20px}
@@ -152,4 +152,30 @@
 }
 @media (prefers-reduced-motion:reduce){
   .bar{height:clamp(10px,3.2vh,34px)}
+}
+
+/* Sala aberta */
+.dl-client[data-view="gallery"] .room-top{position:static;padding-block:12px}
+.marquee{min-height:0;padding:12px var(--pad) 20px}
+.marquee-copy{gap:6px;animation:none}
+.marquee-title{font-size:clamp(26px,4vw,52px);line-height:1.08;overflow-wrap:anywhere}
+.marquee-media img{object-position:center 38%}
+.marquee-media:after{background:linear-gradient(90deg,#080808ed,#08080877),linear-gradient(transparent,#060606)}
+.marquee .bar{display:none}
+.theater{grid-template-columns:minmax(0,1fr);justify-items:center;padding:0 var(--pad) 28px;gap:22px;scroll-margin-top:36px}
+.theater-frame,.now{width:min(100%,1360px,max(320px,calc((100svh - 240px)*16/9)))}
+.now{grid-template-columns:1fr auto;align-items:center;gap:6px 20px}
+#now-meta{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
+#now-actions{grid-column:2;grid-row:1/4;margin:0;justify-content:flex-end}
+.event-details{padding:24px var(--pad);border-top:1px solid #ffffff18;display:grid;justify-content:center;justify-items:center;gap:12px}
+.marquee-message{text-align:center}
+@media(max-width:900px){
+  .theater{padding-inline:0}
+  .now{display:flex;flex-direction:column;align-items:flex-start;padding-inline:20px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  .dl-client[data-view="gallery"] .room-top{padding-block:4px}
+  .marquee{padding-block:4px 8px}
+  .marquee-copy .kicker{display:none}
+  .theater-frame,.now{width:min(100%,calc((100svh - 144px)*16/9))}
 }
