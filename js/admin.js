@@ -264,12 +264,25 @@
 
   async function init() {
     bindStaticEvents();
+    const callback = new URL(location.href);
+    const tokenHash = callback.searchParams.get('token_hash');
+    const type = callback.searchParams.get('type');
+    if (tokenHash && (type === 'invite' || type === 'recovery')) {
+      callback.searchParams.delete('token_hash');
+      callback.searchParams.delete('type');
+      history.replaceState(null, '', callback);
+      const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type });
+      if (error) {
+        setAuthStatus('Este link expirou ou já foi utilizado. Solicite outro ao responsável.', 'error');
+        return;
+      }
+      openPasswordDialog();
+      return;
+    }
     client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
-        const dialog = q('#password-dialog');
-        if (dialog && !dialog.open) dialog.showModal();
-        q('#new-password')?.focus();
-        setAuthStatus('Link validado. Defina sua nova senha na janela aberta.', 'success');
+        openPasswordDialog();
+        return;
       }
       if (session?.user && currentUser?.id !== session.user.id) {
         const user = session.user;
@@ -289,15 +302,29 @@
         showOnly('auth');
       }
     });
-    const authError = new URLSearchParams(location.search).get('error_description');
-    if (authError) setAuthStatus('Este link de acesso expirou ou não é válido. Solicite outro link ao responsável pelo painel.', 'error');
+    const authQuery = new URLSearchParams(location.search);
+    const authHash = new URLSearchParams(location.hash.slice(1));
+    const hasAuthError = ['error', 'error_code', 'error_description'].some(key =>
+      authQuery.has(key) || authHash.has(key));
+    if (hasAuthError) {
+      // OAuth and recovery errors are never displayed verbatim.
+      setAuthStatus('Não foi possível concluir o acesso. Tente novamente.', 'error');
+      const clean = new URL(location.href);
+      for (const key of ['error', 'error_code', 'error_description']) {
+        clean.searchParams.delete(key);
+        authHash.delete(key);
+      }
+      clean.hash = authHash.toString();
+      history.replaceState(null, '', clean);
+    }
     const { data } = await client.auth.getSession();
-    if (data?.session?.user) await enterWithUser(data.session.user);
+    if (data?.session?.user && !q('#password-dialog').open) await enterWithUser(data.session.user);
     else showOnly('auth');
   }
 
   function bindStaticEvents() {
     q('#login-form')?.addEventListener('submit', loginWithPassword);
+    q('#google-login')?.addEventListener('click', loginWithGoogle);
     q('#service-create-form')?.addEventListener('submit', addServiceToCatalog);
     q('#create-service-category')?.addEventListener('click', () => {
       const dialog = q('#service-category-dialog');
@@ -325,6 +352,11 @@
     q('#admin-form')?.addEventListener('submit', addAdmin);
     q('#media-preview-close')?.addEventListener('click', closeMediaPreview);
     q('#password-form')?.addEventListener('submit', updateRecoveredPassword);
+    q('#password-dialog')?.addEventListener('close', () => {
+      q('#new-password').value = '';
+      q('#confirm-password').value = '';
+      void client.auth.signOut({ scope: 'local' });
+    });
     q('#password-cancel')?.addEventListener('click', () => q('#password-dialog')?.close());
     q('#password-cancel-footer')?.addEventListener('click', () => q('#password-dialog')?.close());
 
@@ -355,21 +387,63 @@
     });
   }
 
+  async function loginWithGoogle() {
+    const button = q('#google-login');
+    const passwordButton = q('#login-form button[type="submit"]');
+    if (!button || button.disabled || passwordButton?.disabled) return;
+    const origin = 'https://stoski-films.infotech-io.com.br';
+    if (location.origin !== origin) {
+      setAuthStatus('Entre pelo endereço oficial da Stoski Films para usar o Google.', 'error');
+      return;
+    }
+    button.disabled = true;
+    if (passwordButton) passwordButton.disabled = true;
+    setAuthStatus('Redirecionando para o Google…');
+    try {
+      const { error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: origin + '/admin.html',
+          queryParams: { prompt: 'select_account' }
+        }
+      });
+      if (error) setAuthStatus(error.status === 429
+        ? 'Muitas tentativas. Aguarde e tente novamente.'
+        : 'Não foi possível entrar com Google. Tente novamente ou use a senha.', 'error');
+    } catch (_) {
+      setAuthStatus('Não foi possível conectar ao Google. Tente novamente.', 'error');
+    } finally {
+      button.disabled = false;
+      if (passwordButton) passwordButton.disabled = false;
+    }
+  }
+
   async function loginWithPassword(event) {
     event.preventDefault();
     const email = q('#login-email').value.trim();
     const password = q('#login-password').value;
-    if (!email || !password) {
+    if (!email || !password || email.length > 254 || password.length > 1024 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setAuthStatus('Informe e-mail e senha.', 'error');
       return;
     }
+    const button = q('#login-form button[type="submit"]');
+    if (button?.disabled) return;
+    if (button) button.disabled = true;
     setAuthStatus('Entrando…');
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
-    if (error) {
-      setAuthStatus(authErrorMessage(error), 'error');
-      return;
-    }
-    if (data?.user) await enterWithUser(data.user);
+    try {
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
+      if (error) { setAuthStatus(error.status === 429 ? 'Muitas tentativas. Tente novamente mais tarde.' : 'Não foi possível entrar. Confira os dados e tente novamente.', 'error'); return; }
+      q('#login-password').value = '';
+      if (data?.user) await enterWithUser(data.user);
+    } catch (_) { setAuthStatus('Não foi possível conectar. Tente novamente.', 'error'); }
+    finally { if (button) button.disabled = false; }
+  }
+
+  function openPasswordDialog() {
+    const dialog = q('#password-dialog');
+    if (dialog && !dialog.open) dialog.showModal();
+    q('#new-password')?.focus();
+    setAuthStatus('Link validado. Defina sua nova senha na janela aberta.', 'success');
   }
 
   async function updateRecoveredPassword(event) {
@@ -399,8 +473,9 @@
     q('#new-password').value = '';
     q('#confirm-password').value = '';
     status.textContent = '';
+    await client.auth.signOut({ scope: 'global' });
     q('#password-dialog')?.close();
-    showStatus('Senha atualizada com sucesso.', 'success');
+    setAuthStatus('Senha atualizada. Entre novamente com e-mail, senha e autenticador.', 'success');
   }
 
   async function logout() {
@@ -414,6 +489,7 @@
   }
 
   async function enterWithUser(user) {
+    if (currentUser?.id === user.id || q('#password-dialog').open) return;
     currentUser = user;
     const { data, error } = await client
       .from('stoski_admins')
@@ -435,6 +511,8 @@
       return;
     }
 
+    if (!await verifyAdminMfa()) return;
+
     q('#user-name').textContent = currentAdmin.name || (currentAdmin.role === 'owner' ? 'Proprietário' : 'Editor');
     q('#user-email').textContent = user.email || '';
     document.body.dataset.role = currentAdmin.role;
@@ -443,6 +521,97 @@
     showOnly('dashboard');
     await loadConfig();
     await loadAdmins();
+  }
+
+  async function verifyAdminMfa() {
+    const level = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (level.data?.currentLevel === 'aal2') return true;
+    showOnly('auth');
+    setAuthStatus('Confirme sua identidade com o aplicativo autenticador.');
+    const dialog = q('#mfa-dialog');
+    const form = q('#mfa-form');
+    const code = q('#mfa-code');
+    const status = q('#mfa-status');
+    const setup = q('#mfa-setup');
+    const secret = q('#mfa-secret');
+    const qr = q('#mfa-qr');
+    const manual = q('#mfa-manual');
+    const instructions = q('#mfa-instructions');
+    const clearEnrollment = () => { secret.textContent = ''; qr.removeAttribute('src'); qr.hidden = true; manual.hidden = true; manual.open = false; };
+    const factors = await client.auth.mfa.listFactors();
+    if (factors.error || level.error) {
+      await client.auth.signOut({ scope: 'local' });
+      currentUser = null; currentAdmin = null;
+      setAuthStatus('Não foi possível consultar o autenticador. Entre novamente.', 'error');
+      return false;
+    }
+    dialog.returnValue = '';
+    let factor = factors.data.totp.find(item => item.status === 'verified');
+    setup.hidden = Boolean(factor);
+    instructions.textContent = factor ? 'Digite o código de 6 números do aplicativo autenticador.' : 'Configure o Google Authenticator ou outro aplicativo TOTP no seu celular.';
+    clearEnrollment();
+    status.textContent = '';
+    code.value = '';
+    return new Promise(resolve => {
+      dialog.onclose = () => {
+        clearEnrollment();
+        code.value = '';
+        if (dialog.returnValue !== 'verified') {
+          void client.auth.signOut({ scope: 'local' });
+          resolve(false);
+          return;
+        }
+        resolve(true);
+      };
+      q('#mfa-cancel').onclick = () => dialog.close('cancel');
+      setup.onclick = async () => {
+        setup.disabled = true;
+        try {
+          const stale = factors.data.all.filter(item => item.factor_type === 'totp' && item.status === 'unverified' && item.friendly_name === 'Stoski Films');
+          for (const item of stale) {
+            const { error } = await client.auth.mfa.unenroll({ factorId: item.id });
+            if (error) throw error;
+          }
+          const result = await client.auth.mfa.enroll({ factorType: 'totp', issuer: 'Stoski Films', friendlyName: 'Stoski Films' });
+          if (result.error) throw result.error;
+          factor = result.data;
+          if (!dialog.open) return;
+          const qrCode = factor.totp.qr_code;
+          if (typeof qrCode === 'string' && /^data:image\/(?:svg\+xml|png)[;,]/i.test(qrCode)) { qr.src = qrCode; qr.hidden = false; }
+          secret.textContent = factor.totp.secret;
+          manual.hidden = false;
+          instructions.textContent = qr.hidden ? 'Adicione a chave manual no aplicativo e confirme o código de 6 números.' : 'Escaneie o QR Code no autenticador e confirme o código de 6 números.';
+          if (qr.hidden) manual.open = true;
+          setup.hidden = true;
+          code.focus();
+        } catch {
+          status.textContent = 'Falha ao configurar o autenticador. Tente novamente.';
+        } finally {
+          setup.disabled = false;
+        }
+      };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (!factor) {
+          status.textContent = 'Configure o aplicativo autenticador primeiro.';
+          return;
+        }
+        const submit = q('#mfa-confirm');
+        submit.disabled = true;
+        try {
+          const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.value });
+          if (error) throw error;
+          const assurance = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (assurance.error || assurance.data?.currentLevel !== 'aal2') throw new Error('MFA');
+          if (dialog.open) dialog.close('verified');
+        } catch {
+          status.textContent = 'Código inválido ou expirado. Aguarde o próximo código e tente novamente.';
+        } finally {
+          submit.disabled = false;
+        }
+      };
+      dialog.showModal();
+    });
   }
 
   async function loadConfig() {

@@ -1062,3 +1062,23 @@ html,body{max-width:100%;overflow-x:clip}
   .auth-card input{min-width:0;width:100%}
   .unauthorized-screen #unauthorized-logout{justify-self:stretch}
 }
+
+
+/* Google Authenticator - administrative enrollment */
+#mfa-dialog{width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;padding:0;color:#f4f0e8;border:1px solid rgba(199,166,107,.35);border-radius:19px;background:#131210;box-shadow:0 22px 70px #000a}
+#mfa-dialog::backdrop{background:#000b}
+.mfa-card{display:grid;gap:14px;padding:25px}
+.mfa-card h2{margin:0;font-size:25px;line-height:1.2;letter-spacing:-.035em}
+.mfa-card p{margin:0;color:#bdb7ab;line-height:1.5;font-size:14px}
+.mfa-card label{font-size:13px;font-weight:600}
+.mfa-card #mfa-qr{width:200px;height:200px;max-width:100%;object-fit:contain;padding:8px;background:#fff;border-radius:10px;justify-self:center}
+.mfa-card #mfa-qr[hidden],.mfa-card [hidden]{display:none!important}
+.mfa-card details{padding:10px 12px;background:#1a1815;border:1px solid #ffffff1c;border-radius:10px}
+.mfa-card summary{color:#e0c58f;font-size:13px;cursor:pointer}
+.mfa-card details p{margin-top:10px}
+.mfa-card .mfa-secret{font-family:monospace;overflow-wrap:anywhere;color:#fff}
+.mfa-card .mfa-code{width:100%;min-height:54px;text-align:center;letter-spacing:.38em;font-size:24px;background:#090909;border:1px solid #ffffff28;border-radius:10px;color:#fff;font-variant-numeric:tabular-nums}
+.mfa-card .mfa-status{color:#efaa9e;font-size:13px}
+.mfa-card .mfa-status:empty{display:none}
+.mfa-card .mfa-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:420px){.mfa-card{padding:20px}.mfa-card .mfa-actions>*{flex:1 1 100%}}
