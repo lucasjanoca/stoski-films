@@ -297,7 +297,7 @@ async function adminApi(page, db, overrides = {}) {
     if ((m = key.match(/^GET \/admin\/events\/(\w+)\/files$/))) return route.fulfill(ok(db.files[m[1]] || []));
     if ((m = key.match(/^GET \/admin\/events\/(\w+)\/links$/))) return route.fulfill(ok(db.links[m[1]] || []));
     if (key === 'GET /admin/activity') return route.fulfill(ok([{ id: 'audit1', event_id: 'ev1', type: 'event_created', at: new Date().toISOString() }]));
-    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) { const link = { id: 'lk1', expires_at: body.expiresAt, require_pin: Boolean(body.pin), revoked_at: null }; (db.links[m[1]] ??= []).push(link); return route.fulfill(ok({ id: link.id, token: 'secret_token_value_1234567890', expiresAt: body.expiresAt, require_pin: link.require_pin })); }
+    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) { if (Date.parse(body.expiresAt) > Date.parse(db.events.find(e => e.id === m[1]).expires_at)) return route.fulfill(fail(400, 'INVALID_REQUEST')); const link = { id: 'lk1', expires_at: body.expiresAt, require_pin: Boolean(body.pin), revoked_at: null }; (db.links[m[1]] ??= []).push(link); return route.fulfill(ok({ id: link.id, token: 'secret_token_value_1234567890', expiresAt: body.expiresAt, require_pin: link.require_pin })); }
     if ((m = key.match(/^POST \/admin\/links\/(\w+)\/revoke$/))) { for (const list of Object.values(db.links)) for (const link of list) if (link.id === m[1]) link.revoked_at = new Date().toISOString(); return route.fulfill(ok({ revoked: true })); }
     if (key === 'POST /admin/uploads/init') { db.uploads.u1 = { body, parts: [] }; return route.fulfill(ok({ id: 'u1', filmId: body.filmId || null, kind: body.kind, name: body.name, mime: body.mime, bytes: body.bytes, partSize: 5 * 1024 * 1024, expiresAt: future(1), state: 'uploading' })); }
     if ((m = key.match(/^GET \/admin\/uploads\/(\w+)$/))) return route.fulfill(ok({ id: m[1], state: 'uploading', partSize: 5 * 1024 * 1024, parts: db.uploads[m[1]]?.serverParts || [], nextAfter: null }));
@@ -522,6 +522,7 @@ async function adminTests() {
     assert(/^\d{6}$/.test(shownPin), 'PIN de 6 números gerado e exibido');
     const linkCall = db.calls.find(c => c.key.startsWith('POST ') && /\/links$/.test(c.key));
     eq(linkCall.body.pin, shownPin, 'PIN enviado ao servidor');
+    assert(Date.parse(linkCall.body.expiresAt) <= Date.parse(db.events[0].expires_at), 'validade respeita o horário real da entrega');
     assert((await page.getAttribute('#lr-whatsapp', 'href')).startsWith('https://wa.me/5515900000001?text='), 'WhatsApp com DDI');
     assert(!(await page.getAttribute('#lr-whatsapp', 'href')).includes(shownPin), 'PIN não vai na mesma mensagem');
     await shot(page, 'admin-link-criado');

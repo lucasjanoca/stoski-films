@@ -887,12 +887,18 @@ async function submitLink(e) {
   e.preventDefault();
   const form = e.target;
   const ev = state.editing;
-  const expires = endOfDayIso(form.expires_at.value);
+  const requestedExpiry = endOfDayIso(form.expires_at.value);
+  const eventExpiry = parseDate(ev.expires_at);
+  // Uma entrega pode expirar antes das 23:59 do último dia; o link nunca pode ultrapassar o horário real.
+  const expires = requestedExpiry && eventExpiry && form.expires_at.value === toDateInput(ev.expires_at)
+    ? new Date(Math.min(Date.parse(requestedExpiry), eventExpiry.getTime())).toISOString()
+    : requestedExpiry;
   const pin = form.pin.value.trim();
   const errors = {};
   if (form.require_pin.checked && pin && !/^\d{6,12}$/.test(pin)) errors.pin = 'O PIN deve ter de 6 a 12 números.';
   if (showFieldErrors(form, errors)) return;
-  if (!expires || parseDate(expires) < Date.now()) { $('#link-form-error').textContent = 'Escolha uma validade futura.'; return; }
+  if (!expires || parseDate(expires) <= Date.now()) { $('#link-form-error').textContent = 'Escolha uma validade futura.'; return; }
+  if (eventExpiry && parseDate(expires) > eventExpiry) { $('#link-form-error').textContent = 'O link não pode vencer depois da entrega.'; return; }
   const body = { label: form.label.value.trim() || null, expires_at: expires, require_pin: form.require_pin.checked };
   const finalPin = form.require_pin.checked ? (pin || String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0')) : '';
   if (finalPin) body.pin = finalPin;
@@ -944,7 +950,7 @@ async function revokeLink(ev, link, box) {
 /* ---------- Atividade ---------- */
 
 const ACTIVITY = {
-  event_created: 'Entrega criada', event_updated: 'Entrega atualizada', deletion_scheduled: 'Exclusão agendada', upload_completed: 'Arquivo enviado', link_created: 'Link criado', link_revoked: 'Link revogado', exchange: 'Link aberto', pin_verified: 'PIN confirmado', archive_requested: 'ZIP solicitado',
+  event_created: 'Entrega criada', event_updated: 'Entrega atualizada', deletion_scheduled: 'Exclusão agendada', upload_completed: 'Arquivo enviado', link_created: 'Link criado', link_revoked: 'Link revogado', exchange: 'Link aberto', pin_verified: 'PIN confirmado', archive_requested: 'ZIP solicitado', play: 'Reprodução solicitada', download: 'Download solicitado',
   'event.created': 'Entrega criada', 'event.updated': 'Entrega atualizada', 'event.extended': 'Validade prorrogada', 'event.deleted': 'Entrega excluída', 'event.expired': 'Entrega expirada',
   'file.uploaded': 'Arquivo enviado', 'file.deleted': 'Arquivo excluído', 'link.created': 'Link criado', 'link.revoked': 'Link revogado',
   'access.granted': 'Cliente entrou na sala', 'access.denied': 'Acesso negado', 'pin.failed': 'PIN incorreto', 'pin.locked': 'PIN bloqueado',
