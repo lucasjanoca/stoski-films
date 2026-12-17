@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0a">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://yncspxfsvlqdnodlsosb.supabase.co; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.r2.cloudflarestorage.com https://yncspxfsvlqdnodlsosb.supabase.co; media-src 'self' blob: https:; frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; form-action 'self'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <title>Painel ADM | Stoski Films</title>
@@ -14,6 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="css/admin.css?v=20261107-painel-premium">
   <link rel="stylesheet" href="css/admin-upgrade.css?v=20261130-service-categories">
+  <link rel="stylesheet" href="css/private-video-admin.css">
 </head>
 <body>
   <div class="admin-shell">
@@ -64,6 +65,7 @@
           <p class="nav-group-label">Editar site</p>
           <button class="nav-item active" data-panel="overview" type="button"><span class="nav-item-icon" aria-hidden="true">⌂</span> Visão geral</button>
           <button class="nav-item" data-panel="portfolio" type="button"><span class="nav-item-icon" aria-hidden="true">▣</span> Meus trabalhos</button>
+          <button class="nav-item" data-panel="private-delivery" type="button"><span class="nav-item-icon" aria-hidden="true">▣</span> Entregas privadas</button>
           <button class="nav-item" data-panel="videos" type="button"><span class="nav-item-icon" aria-hidden="true">▶</span> Vídeo principal</button>
           <button class="nav-item" data-panel="services" type="button"><span class="nav-item-icon" aria-hidden="true">✦</span> Serviços</button>
           <button class="nav-item" data-panel="contact" type="button"><span class="nav-item-icon" aria-hidden="true">✉</span> Contato e orçamento</button>
@@ -176,6 +178,20 @@
             <p class="overview-hint">As mudanças só aparecem para o público depois de clicar em <strong>Salvar e publicar</strong>. Você pode revisar tudo antes.</p>
           </section>
 
+          <section class="panel" data-panel-id="private-delivery" id="private-delivery">
+            <div class="panel-head"><div><p class="eyebrow">Stoski Films</p><h1>Entregas privadas</h1><p>Clientes, filmes originais e acesso exclusivo.</p></div></div>
+            <p id="pv-message" role="status" aria-live="polite"></p>
+            <form id="pv-login" hidden><h2>Confirmar acesso às entregas</h2><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><div id="pv-challenge"></div><button class="btn primary">Continuar</button></form>
+            <form id="pv-mfa" hidden><h2>Verificação em duas etapas</h2><p id="pv-enrollment"></p><label>Código do aplicativo<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label><button class="btn primary">Verificar</button></form>
+            <div id="pv-dashboard" hidden><p id="pv-quota"></p>
+              <form id="pv-client-create"><h2>Novo cliente</h2><label>Nome<input name="name" maxlength="160" required></label><button class="btn subtle">Cadastrar cliente</button></form>
+              <form id="pv-create"><h2>Novo evento</h2><label>Cliente<select id="pv-client" name="client_id" required></select></label><label>Nome do evento<input name="title" maxlength="160" required></label><label>Senha exclusiva<input id="pv-password" name="password" minlength="20" maxlength="256" autocomplete="off" required></label><button id="pv-generate" type="button" class="btn subtle">Gerar senha</button><button class="btn primary">Criar em preparação</button><p>Guarde a senha e compartilhe somente com o cliente. Os 90 dias começam quando você liberar o evento.</p></form>
+              <h2>Eventos e arquivos</h2><div id="pv-events"></div>
+              <form id="pv-upload"><h2>Enviar originais</h2><label>Evento<select name="event_id" id="pv-event" required></select></label><label>Arquivos MP4, MOV ou WebM — até 40 GB cada<input name="file" type="file" accept=".mp4,.mov,.webm" multiple required></label><button class="btn primary">Enviar ou retomar</button><p>Para retomar, selecione os mesmos arquivos neste navegador em até 24 horas. Mantenha esta aba aberta durante o envio.</p></form>
+              <progress id="pv-progress" max="100" value="0" aria-label="Progresso do envio"></progress><p id="pv-upload-status" role="status" aria-live="polite"></p><button id="pv-pause" type="button" class="btn subtle" hidden>Pausar</button><button id="pv-cancel" type="button" class="btn subtle" hidden>Cancelar e excluir envio</button>
+              <h2>Histórico de acessos e downloads</h2><p>Registra solicitações; um download iniciado não garante que o cliente terminou de recebê-lo.</p><button id="pv-audit" type="button" class="btn subtle">Consultar atividades</button><div id="pv-audit-output"></div><button id="pv-logout" type="button" class="btn subtle">Encerrar acesso às entregas</button>
+            </div>
+          </section>
           <section class="panel" data-panel-id="services">
             <div class="panel-head">
               <div><p class="eyebrow">Oferta</p><h1>Serviços</h1><p>Cadastre os serviços da vitrine. Crie uma categoria uma única vez e use-a em vários serviços; ela também cria um pacote vazio em Contato e orçamento, onde você adiciona as opções.</p></div>
@@ -456,5 +472,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
   <script src="js/admin.js?v=20261202-admin-access" defer></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+  <script src="js/vendor/spark-md5.min.js" defer></script>
+  <script src="js/private-video-admin.js" defer></script>
 </body>
 </html>

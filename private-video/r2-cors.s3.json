@@ -1,0 +1,9 @@
+{
+  "CORSRules": [{
+    "AllowedOrigins": ["https://stoski-films.infotech-io.com.br"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["content-md5", "content-type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 300
+  }]
+}

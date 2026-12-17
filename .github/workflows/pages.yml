@@ -28,10 +28,13 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      - name: Package public files only
+        run: node private-video/scripts/build-public.mjs
+
       - name: Upload static site
         uses: actions/upload-pages-artifact@v4
         with:
-          path: .
+          path: dist-public
 
       - name: Wait for Pages artifact metadata
         env:

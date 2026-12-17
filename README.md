@@ -2,6 +2,15 @@
 
 Site oficial de Henrique Stoski (Stoski Films), desenvolvido pela InfoTech.io.
 
+## Área privada de vídeos
+
+A implementação de segurança e sua situação de ativação estão em
+[private-video/README.md](private-video/README.md). O módulo usa Worker e R2
+separados do portfólio público. A infraestrutura de armazenamento ainda depende
+de habilitação autorizada; a área privada não está liberada para clientes.
+YouTube não listado continua sendo uma opção de portfólio, não a proteção dos
+vídeos privados. O empacotamento do GitHub Pages inclui somente os arquivos públicos.
+
 ## Produção atual
 
 - Posicionamento 100% focado em vídeo.

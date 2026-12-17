@@ -402,6 +402,7 @@
   }
 
   async function logout() {
+    document.dispatchEvent(new Event('stoski:logout'));
     await client.auth.signOut();
     currentUser = null;
     currentAdmin = null;
