@@ -18,7 +18,7 @@ let youtubeDemo = false;
 
 /* ---------- Mensagens de estado ---------- */
 
-const CONTACT = { label: 'Falar com a Stoski Films', href: '../contato.html' };
+const CONTACT = { label: 'Falar com a Stoski Films', href: 'https://www.instagram.com/stoski_films/' };
 const STATES = {
   unauthorized: {
     kicker: 'Acesso privado', title: 'Esta sala é reservada',
