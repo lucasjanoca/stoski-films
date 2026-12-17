@@ -143,7 +143,7 @@ async function clientTests() {
     let verified = false;
     await clientApi(page, {
       'POST /access/exchange': () => ok({ status: 'pin_required' }),
-      'POST /access/verify-pin': body => body.pin === '2468' ? (verified = true, ok({ status: 'active' })) : fail(401, 'pin_invalid', 'PIN incorreto', { attempts_remaining: 2 }),
+      'POST /access/verify-pin': body => body.pin === '246813579024' ? (verified = true, ok({ status: 'active' })) : fail(401, 'pin_invalid', 'PIN incorreto', { attempts_remaining: 2 }),
       'GET /gallery': () => verified ? ok(galleryFixture()) : fail(401, 'pin_required')
     });
     await page.goto(BASE + '/delivery/#t=' + TOKEN);
@@ -152,11 +152,11 @@ async function clientTests() {
     await page.fill('#pin-input', '12ab');
     eq(await page.inputValue('#pin-input'), '12', 'aceita apenas números');
     await page.click('#pin-form button[type=submit]');
-    assert((await page.textContent('#pin-error')).includes('4 a 8'), 'validação local');
-    await page.fill('#pin-input', '1111');
+    assert((await page.textContent('#pin-error')).includes('6 a 12'), 'validação local');
+    await page.fill('#pin-input', '111111');
     await page.click('#pin-form button[type=submit]');
     await page.waitForFunction(() => document.getElementById('pin-error').textContent.includes('2 tentativas'));
-    await page.fill('#pin-input', '2468');
+    await page.fill('#pin-input', '246813579024');
     await page.click('#pin-form button[type=submit]');
     await page.waitForSelector('#view-gallery:not([hidden])');
     await close(page);
