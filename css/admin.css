@@ -1082,3 +1082,65 @@ html,body{max-width:100%;overflow-x:clip}
 .mfa-card .mfa-status:empty{display:none}
 .mfa-card .mfa-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:420px){.mfa-card{padding:20px}.mfa-card .mfa-actions>*{flex:1 1 100%}}
+
+
+/* Login cinematográfico - somente Google (dez/2026) */
+#auth-screen{
+  position:relative;overflow:hidden;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% -8%,rgba(199,166,107,.20),transparent 70%),
+    radial-gradient(ellipse 60% 50% at 50% 110%,rgba(199,166,107,.07),transparent 70%),
+    var(--bg);
+}
+#auth-screen::before{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#auth-screen .auth-card{
+  position:relative;width:min(100%,440px);text-align:center;
+  padding:clamp(40px,7vw,56px) clamp(26px,6vw,48px) clamp(30px,5vw,40px);
+  background:linear-gradient(180deg,rgba(22,21,19,.92),rgba(10,10,10,.96));
+  border:1px solid rgba(199,166,107,.16);
+  box-shadow:0 40px 120px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.4) inset;
+  backdrop-filter:blur(6px);
+  animation:authIn .7s cubic-bezier(.2,.7,.2,1) both;
+}
+#auth-screen .auth-card::before{
+  content:"";position:absolute;top:0;left:18%;right:18%;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(214,186,132,.9),transparent);
+}
+.auth-frame i{position:absolute;width:18px;height:18px;border-color:rgba(199,166,107,.55);border-style:solid;border-width:0}
+.auth-frame i:nth-child(1){top:16px;left:16px;border-top-width:1px;border-left-width:1px}
+.auth-frame i:nth-child(2){top:16px;right:16px;border-top-width:1px;border-right-width:1px}
+.auth-frame i:nth-child(3){bottom:16px;left:16px;border-bottom-width:1px;border-left-width:1px}
+.auth-frame i:nth-child(4){bottom:16px;right:16px;border-bottom-width:1px;border-right-width:1px}
+#auth-screen .auth-brand{display:block;margin:0 auto 30px}
+#auth-screen .auth-brand img{width:min(230px,70%);margin:0 auto;filter:drop-shadow(0 8px 24px rgba(199,166,107,.18))}
+#auth-screen .eyebrow{letter-spacing:.32em;margin-bottom:12px}
+#auth-screen .auth-card h1{font-size:clamp(28px,6vw,38px);margin-bottom:12px}
+#auth-screen .auth-note{max-width:32ch;margin:0 auto 32px;font-size:15px;line-height:1.6}
+.google-btn{
+  width:100%;min-height:56px;display:inline-flex;align-items:center;justify-content:center;gap:12px;
+  background:#f4f1eb;color:#141310;border:1px solid #f4f1eb;border-radius:14px;
+  font-weight:700;font-size:16px;letter-spacing:.005em;cursor:pointer;
+  box-shadow:0 12px 30px rgba(0,0,0,.35);
+  transition:transform .2s ease,box-shadow .2s ease,background .2s ease;
+}
+.google-btn:hover{background:#fff;transform:translateY(-1px);box-shadow:0 16px 38px rgba(0,0,0,.45),0 0 0 4px rgba(199,166,107,.22)}
+.google-btn:active{transform:translateY(0)}
+.google-btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.google-btn:disabled{opacity:.7;cursor:progress;transform:none}
+.google-g{flex:none}
+#auth-screen .status:empty{display:none}
+.auth-foot{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  margin:28px 0 0;padding-top:22px;border-top:1px solid rgba(255,255,255,.07);
+  color:#8e897f;font-size:12px;letter-spacing:.02em;
+}
+.auth-foot svg{color:var(--accent)}
+@keyframes authIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#auth-screen .auth-card{animation:none}.google-btn{transition:none}}
+@media (max-width:520px){
+  #auth-screen .auth-card{padding:44px 22px 28px}
+  .auth-frame i{width:14px;height:14px}
+}
