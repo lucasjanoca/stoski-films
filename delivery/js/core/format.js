@@ -1,5 +1,4 @@
-// Formatação pt-BR. Tamanhos usam base 1024 com rótulo "GB" (igual ao Windows/Explorer),
-// para que o valor exibido nunca pareça maior do que o espaço que o arquivo ocupa no disco do cliente.
+// Formatação pt-BR em unidades decimais, iguais às cotas e limites da API.
 
 const TZ = 'America/Sao_Paulo';
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -7,10 +6,10 @@ const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 export function formatBytes(bytes, digits = 1) {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value < 0) return '—';
-  if (value < 1024) return value + ' B';
+  if (value < 1000) return value + ' B';
   let unit = 0;
   let n = value;
-  while (n >= 1024 && unit < UNITS.length - 1) { n /= 1024; unit++; }
+  while (n >= 1000 && unit < UNITS.length - 1) { n /= 1000; unit++; }
   const decimals = n >= 100 ? 0 : digits;
   return n.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + ' ' + UNITS[unit];
 }
