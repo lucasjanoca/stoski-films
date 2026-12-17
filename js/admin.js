@@ -160,14 +160,16 @@
 
   function authErrorMessage(error) {
     const message = String(error?.message || '').toLowerCase();
-    if (message.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
-    if (message.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.';
-    if (message.includes('user already registered')) return 'Essa conta já existe. Entre com seu e-mail e senha.';
-    if (message.includes('password') && message.includes('characters')) return 'A senha não atende aos requisitos de segurança.';
-    if (message.includes('redirect') && (message.includes('allow') || message.includes('url') || message.includes('not'))) return 'O endereço de retorno da recuperação não está autorizado no Supabase. Confira a lista de Redirect URLs do projeto.';
-    if (message.includes('rate limit')) return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
-    if (message.includes('email address') && message.includes('invalid')) return 'Informe um e-mail válido.';
-    return error?.message || 'Não foi possível concluir esta ação.';
+    const code = String(error?.code || '').toLowerCase();
+    if (code === 'invalid_credentials' || message.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
+    if (code === 'email_not_confirmed' || message.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.';
+    if (code === 'user_already_exists' || message.includes('user already registered')) return 'Essa conta já existe. Entre com seu e-mail e senha.';
+    if (code === 'weak_password' || (message.includes('password') && message.includes('characters'))) return 'A senha não atende aos requisitos de segurança.';
+    if (code.includes('rate_limit') || error?.status === 429 || message.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.';
+    if (code === 'validation_failed' && message.includes('email') || message.includes('email address') && message.includes('invalid')) return 'Informe um e-mail válido.';
+    if (message.includes('redirect')) return 'Não foi possível retornar ao painel. Solicite ajuda ao administrador.';
+    if (message.includes('failed to fetch') || message.includes('network')) return 'Sem conexão com o serviço. Verifique sua internet e tente novamente.';
+    return 'Não foi possível concluir esta ação. Tente novamente ou fale com o administrador.';
   }
 
   function setDirty(value = true) {

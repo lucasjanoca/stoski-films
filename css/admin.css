@@ -1072,3 +1072,15 @@ html,body{max-width:100%;overflow-x:clip}
 .mfa-card .mfa-status:empty{display:none}
 .mfa-card .mfa-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:420px){.mfa-card{padding:20px}.mfa-card .mfa-actions>*{flex:1 1 100%}}
+
+
+/* Login e acesso restrito — leitura clara em telas pequenas. */
+.auth-card h1{overflow-wrap:anywhere;line-height:1.13}
+.unauthorized-screen .auth-card{display:grid;gap:14px}
+.unauthorized-screen .auth-note{margin:0;overflow-wrap:anywhere}
+.unauthorized-screen #unauthorized-logout{justify-self:start;min-height:44px}
+@media(max-width:360px){
+  .auth-card{min-width:0;padding:22px 16px}
+  .auth-card input{min-width:0;width:100%}
+  .unauthorized-screen #unauthorized-logout{justify-self:stretch}
+}

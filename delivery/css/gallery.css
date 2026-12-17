@@ -138,3 +138,26 @@
   .archive-action .btn{width:100%}
   .player-error{flex-direction:column;align-items:flex-start;gap:4px}
 }
+
+
+/* Sala de Cinema — dimensão do telão e foco sem alterar o player nativo. */
+.dl-client[data-view="gallery"]{background:#080808}
+.dl-client[data-view="gallery"] .room-top{margin:0 auto;width:100%;max-width:1200px;flex-wrap:wrap}
+#view-gallery{width:min(100%,1200px);margin:0 auto}
+.marquee-title,.now-title,.reel-title,.slate dd{overflow-wrap:anywhere}
+.theater{min-width:0}
+.theater-frame{max-width:min(100%,calc(82vh * 16 / 9));margin-inline:auto;box-shadow:0 0 0 1px rgba(224,197,143,.20),0 20px 65px rgba(0,0,0,.65)}
+.theater-frame video{display:block;object-fit:contain}
+.theater-frame :focus-visible{outline:2px solid #e0c58f;outline-offset:-4px}
+.player-start-label{overflow-wrap:anywhere;letter-spacing:.04em}
+@media(max-width:640px){
+  .dl-client[data-view="gallery"] .room-top{gap:8px}
+  .expiry-chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .theater-frame{max-width:100%}
+  .player-start{gap:8px}
+  .player-start-icon{width:clamp(48px,14vw,64px);height:clamp(48px,14vw,64px)}
+  .player-start-label{font-size:12px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  .theater-frame{max-width:min(100%,calc((100svh - 120px)*16/9))}
+}
