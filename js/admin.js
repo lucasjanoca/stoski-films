@@ -154,6 +154,7 @@
   }
 
   function setAuthStatus(message, type = 'info') {
+    if (type === 'error') setBooting(false);
     authStatus.textContent = message || '';
     authStatus.className = 'status ' + type;
   }
@@ -256,7 +257,13 @@
   }
 
 
+  function setBooting(on) {
+    authScreen.classList.toggle('is-booting', on);
+    authScreen.setAttribute('aria-busy', String(on));
+  }
+
   function showOnly(view) {
+    setBooting(false);
     authScreen.classList.toggle('hidden', view !== 'auth');
     unauthorizedScreen.classList.toggle('hidden', view !== 'unauthorized');
     dashboard.classList.toggle('hidden', view !== 'dashboard');
@@ -389,7 +396,8 @@
     }
     button.disabled = true;
     if (passwordButton) passwordButton.disabled = true;
-    setAuthStatus('Redirecionando para o Google…');
+    setAuthStatus('');
+    setBooting(true);
     try {
       const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
@@ -398,10 +406,12 @@
           queryParams: { prompt: 'select_account' }
         }
       });
+      if (error) setBooting(false);
       if (error) setAuthStatus(error.status === 429
         ? 'Muitas tentativas. Aguarde e tente novamente.'
         : 'Não foi possível entrar com Google. Tente novamente.', 'error');
     } catch (_) {
+      setBooting(false);
       setAuthStatus('Não foi possível conectar ao Google. Tente novamente.', 'error');
     } finally {
       button.disabled = false;
@@ -410,6 +420,7 @@
   }
 
   function openPasswordDialog() {
+    setBooting(false);
     const dialog = q('#password-dialog');
     if (dialog && !dialog.open) dialog.showModal();
     q('#new-password')?.focus();

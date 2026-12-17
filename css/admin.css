@@ -1160,3 +1160,16 @@ html,body{max-width:100%;overflow-x:clip}
   .auth-frame i:nth-child(1),.auth-frame i:nth-child(3){left:20px}
   .auth-frame i:nth-child(2),.auth-frame i:nth-child(4){right:20px}
 }
+
+/* Carregamento fluido do login (sem piscar a tela de entrada) */
+#auth-screen>.auth-card,#auth-screen>.auth-loader{grid-area:1/1}
+.auth-loader{display:grid;justify-items:center;gap:26px;visibility:hidden;opacity:0;pointer-events:none}
+.auth-loader img{width:min(220px,60vw);filter:drop-shadow(0 8px 24px rgba(199,166,107,.2))}
+.auth-loader-bar{position:relative;display:block;width:140px;height:2px;overflow:hidden;border-radius:2px;background:rgba(199,166,107,.15)}
+.auth-loader-bar i{position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,#d6ba84,transparent);animation:loaderSweep 1.1s ease-in-out infinite}
+#auth-screen.is-booting .auth-loader{visibility:visible;opacity:1;transition:opacity .3s ease;animation:bootHide 0s 10s forwards}
+#auth-screen.is-booting .auth-card{visibility:hidden;opacity:0;pointer-events:none;animation:bootShow 0s 10s forwards}
+@keyframes bootHide{to{visibility:hidden;opacity:0}}
+@keyframes bootShow{to{visibility:visible;opacity:1;pointer-events:auto}}
+@keyframes loaderSweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){.auth-loader-bar i{animation:none;width:100%;opacity:.6}}
