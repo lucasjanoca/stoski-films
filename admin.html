@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0a">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://yncspxfsvlqdnodlsosb.supabase.co; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://yncspxfsvlqdnodlsosb.supabase.co; media-src 'self' blob: https:; frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; form-action 'self'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <title>Painel ADM | Stoski Films</title>
@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://yncspxfsvlqdnodlsosb.supabase.co" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="css/admin.css?v=20261217-google-totp">
+  <link rel="stylesheet" href="css/admin.css?v=20261217-entregas">
   <link rel="stylesheet" href="css/admin-upgrade.css?v=20261130-service-categories">
 </head>
 <body>
@@ -80,6 +80,8 @@
               <button class="nav-item owner-only" data-panel="admins" type="button"><span class="nav-item-icon" aria-hidden="true">♙</span> Administradores</button>
             </div>
           </details>
+          <p class="nav-group-label">Clientes</p>
+          <button class="nav-item" data-panel="deliveries" type="button"><span class="nav-item-icon" aria-hidden="true">⇩</span> Entregas de vídeos</button>
         </nav>
 
         <div class="sidebar-foot">
@@ -176,6 +178,10 @@
               </button>
             </div>
             <p class="overview-hint">As mudanças só aparecem para o público depois de clicar em <strong>Salvar e publicar</strong>. Você pode revisar tudo antes.</p>
+          </section>
+
+          <section class="panel panel-deliveries" data-panel-id="deliveries">
+            <iframe id="deliveries-frame" class="deliveries-frame" title="Entregas de vídeos" data-src="delivery/admin.html?embed=1" referrerpolicy="same-origin"></iframe>
           </section>
 
           <section class="panel" data-panel-id="services">
@@ -477,6 +483,6 @@
       </div>
     </form>
   </dialog>
-  <script src="js/admin.js?v=20261217-google-totp" defer></script>
+  <script src="js/admin.js?v=20261217-entregas" defer></script>
 </body>
 </html>

@@ -128,13 +128,13 @@ async function checkAccess() {
   const session = await auth.session().catch(() => null);
   if (!session) {
     return gate('Entre pelo painel administrativo', 'As entregas usam a mesma conta do painel do site. Faça login e volte para esta página.',
-      [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]);
+      [h('a', { class: 'btn btn-gold', href: '../admin.html', target: '_top' }, 'Ir para o painel')]);
   }
   try {
     state.storage = await api.get('/admin/storage');
   } catch (error) {
-    if (error.code === 'unauthorized') return gate('Sessão expirada', 'Entre novamente pelo painel administrativo.', [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]);
-    if (error.code === 'forbidden') return gate('Acesso não autorizado', 'Sua conta não tem permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html' }, 'Voltar ao painel')]);
+    if (error.code === 'unauthorized') return gate('Sessão expirada', 'Entre novamente pelo painel administrativo.', [h('a', { class: 'btn btn-gold', href: '../admin.html', target: '_top' }, 'Ir para o painel')]);
+    if (error.code === 'forbidden') return gate('Acesso não autorizado', 'Sua conta não tem permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html', target: '_top' }, 'Voltar ao painel')]);
     const notReady = error.code === 'not_found' || error.status === 404 || error.code === 'invalid_response';
     return gate(notReady ? 'Módulo de entregas ainda não conectado' : 'Não foi possível conectar',
       notReady ? 'A API de entregas ainda não está disponível neste ambiente. Nenhum dado foi alterado.' : errorText(error),
@@ -996,8 +996,15 @@ function bindStatic() {
 }
 
 async function init() {
-  bindStatic();
   demo = demoState();
+  const embedded = window.top !== window && new URLSearchParams(location.search).has('embed');
+  if (!demo && !embedded && location.hostname === 'stoski-films.infotech-io.com.br') {
+    // As entregas só abrem dentro do painel administrativo.
+    location.replace('../admin.html#entregas');
+    return;
+  }
+  if (embedded) document.body.classList.add('dl-embed');
+  bindStatic();
   if (demo) {
     const mock = await import('../demo/mock-api.js');
     $('#demo-banner').hidden = false;
@@ -1013,7 +1020,7 @@ async function init() {
       return gate('Não foi possível carregar a autenticação', 'Verifique sua conexão e recarregue a página.', [h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => location.reload() }, 'Recarregar')]);
     }
     api = createApi({ getToken: () => auth.getToken(), onUnauthorized: () => auth.refresh() });
-    auth.onSignedOut(() => gate('Sessão encerrada', 'Você saiu do painel. Entre novamente para continuar.', [h('a', { class: 'btn btn-gold', href: '../admin.html' }, 'Ir para o painel')]));
+    auth.onSignedOut(() => gate('Sessão encerrada', 'Você saiu do painel. Entre novamente para continuar.', [h('a', { class: 'btn btn-gold', href: '../admin.html', target: '_top' }, 'Ir para o painel')]));
   }
   checkAccess();
 }

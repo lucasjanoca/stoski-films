@@ -1173,3 +1173,14 @@ html,body{max-width:100%;overflow-x:clip}
 @keyframes bootShow{to{visibility:visible;opacity:1;pointer-events:auto}}
 @keyframes loaderSweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 @media (prefers-reduced-motion:reduce){.auth-loader-bar i{animation:none;width:100%;opacity:.6}}
+
+
+/* Entregas de vídeos dentro do painel */
+.panel-deliveries{padding:0}
+.deliveries-frame{display:block;width:100%;height:calc(100dvh - 150px);min-height:640px;border:1px solid var(--line);border-radius:20px;background:#0b0b0b}
+body[data-panel="deliveries"] #save-btn,
+body[data-panel="deliveries"] #save-indicator,
+body[data-panel="deliveries"] #discard-btn,
+body[data-panel="deliveries"] #panel-preview-link,
+body[data-panel="deliveries"] #mobile-save-bar{display:none!important}
+@media (max-width:760px){.deliveries-frame{height:calc(100dvh - 110px);min-height:560px;border-radius:14px}}

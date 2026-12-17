@@ -256,3 +256,8 @@
   .toasts{right:12px;left:12px;bottom:12px;width:auto}
   .inline-form{flex-direction:column}
 }
+
+
+/* Dentro do painel administrativo (iframe) */
+.dl-embed .rail-brand,
+.dl-embed .rail-foot .text-link{display:none}

@@ -592,6 +592,10 @@
     qa('.owner-only').forEach(el => el.classList.toggle('hidden-owner', currentAdmin.role !== 'owner'));
 
     showOnly('dashboard');
+    if (location.hash === '#entregas') {
+      history.replaceState(null, '', location.pathname + location.search);
+      activatePanel('deliveries');
+    }
     await loadConfig();
     await loadAdmins();
   }
@@ -1457,6 +1461,11 @@
   }
 
   function activatePanel(name) {
+    document.body.dataset.panel = name;
+    if (name === 'deliveries') {
+      const frame = q('#deliveries-frame');
+      if (frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src);
+    }
     qa('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.panel === name));
     qa('.panel').forEach(panel => panel.classList.toggle('active', panel.dataset.panelId === name));
     const active = q('.nav-item[data-panel="' + cssEscape(name) + '"]');
