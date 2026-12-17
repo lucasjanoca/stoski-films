@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOTS = process.env.SHOTS || '';
 const SUPABASE_UMD = process.env.SUPABASE_UMD || '';
-const GB = 1024 ** 3;
+const GB = 1_000_000_000;
 const API = '/api/delivery/v1';
 
 /* ---------------- Servidor estático ---------------- */
@@ -143,7 +143,7 @@ async function clientTests() {
     let verified = false;
     await clientApi(page, {
       'POST /access/exchange': () => ok({ status: 'pin_required' }),
-      'POST /access/verify-pin': body => body.pin === '2468' ? (verified = true, ok({ status: 'active' })) : fail(401, 'pin_invalid', 'PIN incorreto', { attempts_remaining: 2 }),
+      'POST /access/verify-pin': body => body.pin === '246813579024' ? (verified = true, ok({ status: 'active' })) : fail(401, 'pin_invalid', 'PIN incorreto', { attempts_remaining: 2 }),
       'GET /gallery': () => verified ? ok(galleryFixture()) : fail(401, 'pin_required')
     });
     await page.goto(BASE + '/delivery/#t=' + TOKEN);
@@ -152,11 +152,11 @@ async function clientTests() {
     await page.fill('#pin-input', '12ab');
     eq(await page.inputValue('#pin-input'), '12', 'aceita apenas números');
     await page.click('#pin-form button[type=submit]');
-    assert((await page.textContent('#pin-error')).includes('4 a 8'), 'validação local');
-    await page.fill('#pin-input', '1111');
+    assert((await page.textContent('#pin-error')).includes('6 a 12'), 'validação local');
+    await page.fill('#pin-input', '111111');
     await page.click('#pin-form button[type=submit]');
     await page.waitForFunction(() => document.getElementById('pin-error').textContent.includes('2 tentativas'));
-    await page.fill('#pin-input', '2468');
+    await page.fill('#pin-input', '246813579024');
     await page.click('#pin-form button[type=submit]');
     await page.waitForSelector('#view-gallery:not([hidden])');
     await close(page);
@@ -598,7 +598,7 @@ async function unitTests() {
         w.onmessage = e => { if (e.data.type === 'done') resolve(e.data.crc32); };
         w.postMessage({ file: new File([new Uint8Array(1000003).fill(97)], 'b.bin') });
       });
-      return { big: big.ok, webMov: webMov.ok, fine: fine.ok, crc, crcBig, bytes: fmt.formatBytes(46.8 * 1024 ** 3), dur: fmt.formatDuration(6130), title: rules.suggestTitle('Marina_Rafael-FINAL-4K_v2.mov') };
+      return { big: big.ok, webMov: webMov.ok, fine: fine.ok, crc, crcBig, bytes: fmt.formatBytes(46.8 * 1_000_000_000), dur: fmt.formatDuration(6130), title: rules.suggestTitle('Marina_Rafael-FINAL-4K_v2.mov') };
     });
     eq(r.big, false, '>50 GB recusado');
     eq(r.webMov, false, 'versão web .mov recusada');

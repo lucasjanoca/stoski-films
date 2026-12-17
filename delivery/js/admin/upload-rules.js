@@ -3,15 +3,15 @@
 import { formatBytes } from '../core/format.js';
 import { STORAGE_ALERTS } from './config.js';
 
-export const MAX_FILE_BYTES = 50 * 1024 ** 3; // 50 GB
-export const WEB_RECOMMENDED_MAX = 15 * 1024 ** 3;
+export const MAX_FILE_BYTES = 50_000_000_000; // limite exato do Worker (50 GB decimais)
+export const WEB_RECOMMENDED_MAX = 15_000_000_000;
 
 export const ALLOWED = {
   original: ['mp4', 'mov', 'm4v', 'mxf', 'mkv'],
   web: ['mp4', 'm4v']
 };
 
-const MIME_BY_EXT = { mp4: 'video/mp4', m4v: 'video/x-m4v', mov: 'video/quicktime', mxf: 'application/mxf', mkv: 'video/x-matroska' };
+const MIME_BY_EXT = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', mxf: 'application/mxf', mkv: 'video/x-matroska' };
 
 export function extensionOf(name = '') {
   const match = /\.([a-z0-9]{1,8})$/i.exec(name);
@@ -19,7 +19,10 @@ export function extensionOf(name = '') {
 }
 
 export function contentTypeFor(file) {
-  return file.type || MIME_BY_EXT[extensionOf(file.name)] || 'application/octet-stream';
+  const ext = extensionOf(file.name);
+  // MP4/M4V são reconhecidos como video/mp4 inclusive quando o navegador envia um MIME genérico.
+  if (ext === 'mp4' || ext === 'm4v') return 'video/mp4';
+  return file.type || MIME_BY_EXT[ext] || 'application/octet-stream';
 }
 
 export function suggestKind(file) {
