@@ -36,3 +36,11 @@ Motivo: o backend usa `fetch(..., { redirect: "error" })` nas chamadas ao Supaba
 - https://developers.cloudflare.com/workers/runtime-apis/fetch/
 
 Este arquivo versiona o requisito e o procedimento de verificação. Ele **não é lido automaticamente pelo deploy** do Worker; o arquivo de implantação efetivo deve incorporar o requisito antes da próxima publicação.
+
+## Homologação real de 17/12/2026 (produção)
+
+- A reserva de upload foi corrigida no banco (UPDATE com WHERE na linha singleton). Depois, a consulta de partes ainda retornava 503.
+- Foi criado um token de conta R2 com leitura/escrita **somente** em `stoski-films-privado` e substituídos conjuntamente os dois bindings secretos R2 do Worker; nenhum valor secreto foi registrado. A versão ativa `c31eea47-7bf5-4703-8679-6a42d3ec9d93` preserva `fetch_redirect_error`, os demais bindings e a observabilidade. Não revogar tokens antigos sem apurar dependências de outros projetos.
+- Teste real pelo painel: MP4 sintético (180982 bytes), original e web, envio multipart 1/1, ambos concluídos. Link privado com PIN incorreto rejeitado e PIN válido aceito. Player 640×360 exibiu os 2 s completos; download original idêntico byte por byte ao arquivo de entrada, inclusive dentro do ZIP íntegro. Links de teste revogados e entrega sintética excluída do painel, com remoção física pelo cron. Antes da correção a leitura de mídia foi testada isoladamente com dois arquivos sintéticos colocados diretamente no R2; o teste final usou o envio normal.
+- Limitação atual do Worker: ZIP de coleção só é elegível para até 1 MiB e 20 originais. O download individual não depende desse limite; não anunciar ZIP para filmes grandes.
+- Os limites de 500 GB e 50 GB/arquivo são decimais. O teste não valida o envio de 50 GB nem recuperação após interrupção em múltiplas partes.

@@ -3,7 +3,7 @@
 // Nunca guarda tokens: a área do cliente usa cookie HttpOnly emitido pelo backend
 // e a área administrativa recebe o JWT do Supabase a cada chamada (getToken).
 
-import { toServer, fromServer, errorCode } from './contract.js';
+import { toServer, fromServer, errorCode } from './contract.js?v=20261217-homologado';
 
 export const API_BASE = '/api/delivery/v1';
 

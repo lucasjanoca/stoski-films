@@ -8,9 +8,9 @@
 //   POST /admin/uploads/:id/abort
 // Os bytes nunca passam pelo Worker. Nenhuma URL pré-assinada é persistida.
 
-import { blobMd5Base64 } from './md5.js';
-import { UPLOAD, FEATURES } from './config.js';
-import { contentTypeFor, fingerprint } from './upload-rules.js';
+import { blobMd5Base64 } from './md5.js?v=20261217-homologado';
+import { UPLOAD, FEATURES } from './config.js?v=20261217-homologado';
+import { contentTypeFor, fingerprint } from './upload-rules.js?v=20261217-homologado';
 
 const STORE_KEY = 'stoski_delivery_uploads_v1';
 

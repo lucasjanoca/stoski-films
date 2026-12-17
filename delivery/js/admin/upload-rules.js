@@ -1,7 +1,7 @@
 // Regras de validação de upload (executadas no navegador apenas para orientar o usuário;
 // o backend deve repetir todas as verificações).
-import { formatBytes } from '../core/format.js';
-import { STORAGE_ALERTS } from './config.js';
+import { formatBytes } from '../core/format.js?v=20261217-homologado';
+import { STORAGE_ALERTS } from './config.js?v=20261217-homologado';
 
 export const MAX_FILE_BYTES = 50_000_000_000; // limite exato do Worker (50 GB decimais)
 export const WEB_RECOMMENDED_MAX = 15_000_000_000;

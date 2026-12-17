@@ -272,7 +272,7 @@ function adminDb() {
       { id: 'ev2', title: 'Bodas', client_name: 'Família A', status: 'active', expires_at: future(4), file_count: 0, total_bytes: 0, active_links: 0 }
     ],
     files: { ev1: [{ id: 'a1', film_id: 'film1', title: 'O filme', kind: 'original', filename: 'Filme.mov', size_bytes: 46 * GB, status: 'ready' }], ev2: [] },
-    uploads: {}, calls: [], puts: []
+    uploads: {}, links: {}, calls: [], puts: []
   };
 }
 
@@ -295,8 +295,10 @@ async function adminApi(page, db, overrides = {}) {
     if ((m = key.match(/^PATCH \/admin\/events\/(\w+)$/))) { const ev = db.events.find(e => e.id === m[1]); if (body.title !== undefined) ev.title = body.title; if (body.expiresAt !== undefined) ev.expires_at = body.expiresAt; const { client_name, client_email, ...row } = ev; return route.fulfill(ok(row)); }
     if ((m = key.match(/^DELETE \/admin\/events\/(\w+)$/))) { db.events = db.events.filter(e => e.id !== m[1]); return route.fulfill(ok({ deleted: true })); }
     if ((m = key.match(/^GET \/admin\/events\/(\w+)\/files$/))) return route.fulfill(ok(db.files[m[1]] || []));
-    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) return route.fulfill(ok({ id: 'lk1', token: 'secret_token_value_1234567890', expiresAt: body.expiresAt, require_pin: Boolean(body.pin) }));
-    if ((m = key.match(/^POST \/admin\/links\/(\w+)\/revoke$/))) return route.fulfill(ok({ id: m[1], revoked_at: new Date().toISOString() }));
+    if ((m = key.match(/^GET \/admin\/events\/(\w+)\/links$/))) return route.fulfill(ok(db.links[m[1]] || []));
+    if (key === 'GET /admin/activity') return route.fulfill(ok([{ id: 'audit1', event_id: 'ev1', type: 'event_created', at: new Date().toISOString() }]));
+    if ((m = key.match(/^POST \/admin\/events\/(\w+)\/links$/))) { const link = { id: 'lk1', expires_at: body.expiresAt, require_pin: Boolean(body.pin), revoked_at: null }; (db.links[m[1]] ??= []).push(link); return route.fulfill(ok({ id: link.id, token: 'secret_token_value_1234567890', expiresAt: body.expiresAt, require_pin: link.require_pin })); }
+    if ((m = key.match(/^POST \/admin\/links\/(\w+)\/revoke$/))) { for (const list of Object.values(db.links)) for (const link of list) if (link.id === m[1]) link.revoked_at = new Date().toISOString(); return route.fulfill(ok({ revoked: true })); }
     if (key === 'POST /admin/uploads/init') { db.uploads.u1 = { body, parts: [] }; return route.fulfill(ok({ id: 'u1', filmId: body.filmId || null, kind: body.kind, name: body.name, mime: body.mime, bytes: body.bytes, partSize: 5 * 1024 * 1024, expiresAt: future(1), state: 'uploading' })); }
     if ((m = key.match(/^GET \/admin\/uploads\/(\w+)$/))) return route.fulfill(ok({ id: m[1], state: 'uploading', partSize: 5 * 1024 * 1024, parts: db.uploads[m[1]]?.serverParts || [], nextAfter: null }));
     if ((m = key.match(/^POST \/admin\/uploads\/(\w+)\/parts$/))) { if (!/^[A-Za-z0-9+/]{21}[AQgw]==$/.test(body.md5 || '') || !Number.isInteger(body.partNumber)) return route.fulfill(fail(400, 'INVALID_REQUEST')); return route.fulfill(ok({ url: `https://acct.r2.cloudflarestorage.com/bucket/obj?uploadId=${m[1]}&partNumber=${body.partNumber}&X-Amz-Signature=x`, headers: { 'Content-MD5': body.md5 }, expiresIn: 300 })); }
@@ -508,7 +510,7 @@ async function adminTests() {
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
     await page.waitForSelector('.film-list');
     await page.click('button:has-text("Criar link")');
-    await page.fill('#ln-label', 'Noivos');
+    assert(!await page.isVisible('#ln-label'), 'rótulo não persistido oculto');
     await page.fill('#ln-pin', '12');
     await page.click('#link-submit');
     assert((await page.textContent('[data-error-for="pin"]')).includes('6 a 12'), 'validação do PIN');
@@ -518,7 +520,7 @@ async function adminTests() {
     eq(await page.inputValue('#lr-url'), BASE + '/delivery/#t=secret_token_value_1234567890', 'URL exibida');
     const shownPin = await page.inputValue('#lr-pin');
     assert(/^\d{6}$/.test(shownPin), 'PIN de 6 números gerado e exibido');
-    const linkCall = db.calls.find(c => /\/links$/.test(c.key));
+    const linkCall = db.calls.find(c => c.key.startsWith('POST ') && /\/links$/.test(c.key));
     eq(linkCall.body.pin, shownPin, 'PIN enviado ao servidor');
     assert((await page.getAttribute('#lr-whatsapp', 'href')).startsWith('https://wa.me/5515900000001?text='), 'WhatsApp com DDI');
     assert(!(await page.getAttribute('#lr-whatsapp', 'href')).includes(shownPin), 'PIN não vai na mesma mensagem');
@@ -527,6 +529,8 @@ async function adminTests() {
     await page.waitForFunction(() => document.getElementById('lr-url').value === '', null, { timeout: 3000 });
     const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
     assert(!stored.includes('secret_token_value'), 'token não persistido');
+    await page.reload();
+    await page.waitForSelector('.link-row[data-status="active"]');
     await page.click('.link-row button:has-text("Revogar")');
     await page.click('#confirm-ok');
     await page.waitForSelector('.link-row[data-status="expired"]');

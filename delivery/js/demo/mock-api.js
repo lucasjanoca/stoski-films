@@ -2,7 +2,7 @@
 // Carregado somente via import dinâmico quando ?demo=... é usado em localhost/preview (ver demoState()).
 // Não usar como referência de segurança: o backend real é responsabilidade do Worker.
 
-import { ApiError } from '../core/api.js';
+import { ApiError } from '../core/api.js?v=20261217-homologado';
 
 const GB = 1024 ** 3;
 const DAY = 86400000;

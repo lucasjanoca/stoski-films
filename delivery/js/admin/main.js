@@ -1,13 +1,13 @@
 // Painel de entregas privadas — módulo visual separado do painel atual (/admin.html).
 // Toda a autorização real acontece no Worker; esta interface só reflete o que a API permite.
 
-import { createApi } from '../core/api.js';
-import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core/dom.js';
-import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js';
-import { createAdminAuth, createDemoAuth } from './auth.js';
-import { FEATURES, STORAGE_ALERTS } from './config.js';
-import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js';
-import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js';
+import { createApi } from '../core/api.js?v=20261217-homologado';
+import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core/dom.js?v=20261217-homologado';
+import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js?v=20261217-homologado';
+import { createAdminAuth, createDemoAuth } from './auth.js?v=20261217-homologado';
+import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261217-homologado';
+import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261217-homologado';
+import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261217-homologado';
 
 let api;
 let auth;
@@ -278,8 +278,8 @@ async function showOverview() {
   const stats = h('div', { class: 'stats' },
     stat('Entregas ativas', active.length),
     stat('Expiram em 7 dias', expiring.length, expiring.length ? 'warn' : ''),
-    stat('Arquivos guardados', files),
-    stat('Links ativos', links));
+    stat('Arquivos guardados', events.every(ev => ev.file_count != null) ? files : '—'),
+    stat('Links ativos', events.every(ev => ev.active_links != null) ? links : '—'));
 
   const expiringPanel = h('section', { class: 'panel', 'aria-labelledby': 'exp-h' },
     h('div', { class: 'panel-head' }, h('h2', { id: 'exp-h' }, 'Expirando em breve')),
@@ -336,8 +336,8 @@ function renderEventList() {
       h('strong', {}, ev.client_name || ev.title),
       h('span', {}, [ev.title, ev.event_date ? formatDate(ev.event_date, { day: '2-digit', month: 'short', year: 'numeric' }) : '', ev.location].filter(Boolean).join(' · '))),
     h('div', { class: 'event-row-meta' },
-      h('span', {}, plural(Number(ev.file_count) || 0, 'arquivo', 'arquivos')),
-      h('span', {}, formatBytes(Number(ev.total_bytes) || 0))),
+      ev.file_count == null ? null : h('span', {}, plural(Number(ev.file_count), 'arquivo', 'arquivos')),
+      ev.total_bytes == null ? null : h('span', {}, formatBytes(Number(ev.total_bytes)))),
     h('div', { class: 'event-row-exp' }, h('span', {}, 'Até ' + formatDate(ev.expires_at, { day: '2-digit', month: 'short', year: 'numeric' })), statusPill(ev)))));
   announce(plural(filtered.length, 'entrega encontrada', 'entregas encontradas'));
 }
@@ -857,13 +857,13 @@ async function renderLinks(ev, box) {
     const tone = revoked ? 'expired' : expired ? 'expiring' : 'active';
     return h('li', { class: 'link-row', dataset: { status: tone } },
       h('div', { class: 'link-main' },
-        h('strong', {}, link.label || 'Link privado'),
+        h('strong', {}, link.label || ('Link privado · ' + String(link.id || '').slice(0, 8))),
         h('span', {}, [
-          'Criado ' + formatDateTime(link.created_at),
+          link.created_at ? 'Criado ' + formatDateTime(link.created_at) : null,
           'válido até ' + formatDate(link.expires_at, { day: '2-digit', month: 'short', year: 'numeric' }),
           link.require_pin ? 'com PIN' : 'sem PIN',
-          link.last_access_at ? 'último acesso ' + formatDateTime(link.last_access_at) : 'nunca acessado'
-        ].join(' · '))),
+          link.last_access_at ? 'último acesso ' + formatDateTime(link.last_access_at) : null
+        ].filter(Boolean).join(' · '))),
       h('span', { class: 'pill', dataset: { tone } }, revoked ? 'Revogado' : expired ? 'Expirado' : 'Ativo'),
       revoked ? null : h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: () => revokeLink(ev, link, box) }, 'Revogar'));
   })));
@@ -879,7 +879,8 @@ function openLinkDialog(ev) {
   $('#ln-expires-help').textContent = 'No máximo até a validade da entrega (' + formatDate(ev.expires_at) + ').';
   $('#ln-pin-field').hidden = !form.require_pin.checked;
   $('#link-dialog').showModal();
-  form.label.focus();
+  if (demo) form.label.focus();
+  else form.expires_at.focus();
 }
 
 async function submitLink(e) {
@@ -943,6 +944,7 @@ async function revokeLink(ev, link, box) {
 /* ---------- Atividade ---------- */
 
 const ACTIVITY = {
+  event_created: 'Entrega criada', event_updated: 'Entrega atualizada', deletion_scheduled: 'Exclusão agendada', upload_completed: 'Arquivo enviado', link_created: 'Link criado', link_revoked: 'Link revogado', exchange: 'Link aberto', pin_verified: 'PIN confirmado', archive_requested: 'ZIP solicitado',
   'event.created': 'Entrega criada', 'event.updated': 'Entrega atualizada', 'event.extended': 'Validade prorrogada', 'event.deleted': 'Entrega excluída', 'event.expired': 'Entrega expirada',
   'file.uploaded': 'Arquivo enviado', 'file.deleted': 'Arquivo excluído', 'link.created': 'Link criado', 'link.revoked': 'Link revogado',
   'access.granted': 'Cliente entrou na sala', 'access.denied': 'Acesso negado', 'pin.failed': 'PIN incorreto', 'pin.locked': 'PIN bloqueado',
@@ -1025,7 +1027,7 @@ async function init() {
   if (embedded) document.body.classList.add('dl-embed');
   bindStatic();
   if (demo) {
-    const mock = await import('../demo/mock-api.js');
+    const mock = await import('../demo/mock-api.js?v=20261217-homologado');
     $('#demo-banner').hidden = false;
     auth = createDemoAuth();
     const transport = mock.createDemoAdminTransport(demo);
@@ -1033,6 +1035,8 @@ async function init() {
     putPart = mock.demoPutPart;
     Object.assign(FEATURES, { eventLinksList: true, activityLog: true });
   } else {
+    // O Worker não persiste o rótulo de destinatário; não prometer esse dado.
+    $('#ln-label').closest('.field').hidden = true;
     try {
       auth = createAdminAuth();
     } catch (_) {

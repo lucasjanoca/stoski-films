@@ -1,7 +1,7 @@
 // Integração com a sessão Supabase EXISTENTE do painel (/admin.html).
 // Não cria login novo, não altera autenticação: apenas lê a sessão já persistida pelo supabase-js
 // (mesma origem, mesma chave de armazenamento) e envia o access_token ao Worker como Bearer.
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js?v=20261217-homologado';
 
 export function createAdminAuth() {
   if (!window.supabase?.createClient) {

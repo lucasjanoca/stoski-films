@@ -2,9 +2,9 @@
 // Sessão: cookie HttpOnly emitido por POST /access/exchange. Este script nunca lê nem guarda o token
 // além da variável local usada na troca; a URL é limpa antes de qualquer requisição.
 
-import { createApi, fileUrl, ARCHIVE_URL } from './core/api.js';
-import { $, h, setChildren, clear, announce, focusHeading, icon, demoState } from './core/dom.js';
-import { formatBytes, formatDate, formatDuration, formatTimecode, daysUntil, estimateDownload, plural, parseDate } from './core/format.js';
+import { createApi, fileUrl, ARCHIVE_URL } from './core/api.js?v=20261217-homologado';
+import { $, h, setChildren, clear, announce, focusHeading, icon, demoState } from './core/dom.js?v=20261217-homologado';
+import { formatBytes, formatDate, formatDuration, formatTimecode, daysUntil, estimateDownload, plural, parseDate } from './core/format.js?v=20261217-homologado';
 
 const LARGE_ON_MOBILE = 2 * 1024 ** 3; // acima de 2 GB pedimos confirmação no celular
 const views = ['loading', 'pin', 'message', 'gallery'];
@@ -536,7 +536,7 @@ async function init() {
   pendingToken = takeTokenFromUrl();
   const demo = demoState();
   if (demo) {
-    const { createDemoClientTransport } = await import('./demo/mock-api.js');
+    const { createDemoClientTransport } = await import('./demo/mock-api.js?v=20261217-homologado');
     $('#demo-banner').hidden = false;
     isDemo = true;
     api = createApi({ transport: createDemoClientTransport(demo) });
