@@ -155,8 +155,8 @@ async function submitPin(event) {
   const button = event.submitter || $('#pin-form button[type="submit"]');
   const pin = input.value.replace(/\D/g, '');
   input.value = pin;
-  if (!/^\d{4,8}$/.test(pin)) {
-    errorEl.textContent = 'Digite de 4 a 8 números.';
+  if (!/^\d{6,12}$/.test(pin)) {
+    errorEl.textContent = 'Digite de 6 a 12 números.';
     input.setAttribute('aria-invalid', 'true');
     input.focus();
     return;
@@ -546,7 +546,7 @@ async function init() {
   }
   setChildren($('#view-pin .state-mark'), icon('lock', 'icon icon-lg'));
   $('#pin-form').addEventListener('submit', submitPin);
-  $('#pin-input').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8); });
+  $('#pin-input').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 12); });
   $('#player').addEventListener('error', onVideoError);
   $('#player-error button').addEventListener('click', () => current && play(current));
   boot();
