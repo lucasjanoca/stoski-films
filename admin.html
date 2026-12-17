@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://yncspxfsvlqdnodlsosb.supabase.co" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="css/admin.css?v=20261217-ux-integrada">
+  <link rel="stylesheet" href="css/admin.css?v=20261217-google-mfa">
   <link rel="stylesheet" href="css/admin-upgrade.css?v=20261130-service-categories">
 </head>
 <body>
@@ -27,6 +27,7 @@
         <p class="auth-note">Gerencie seus trabalhos, vídeos, serviços e contatos.</p>
 
         <form id="login-form" class="auth-form">
+          <button class="btn primary" id="google-login" type="button">Entrar com Google</button>
           <label>
             <span>E-mail</span>
             <input id="login-email" type="email" autocomplete="email" required placeholder="seu@email.com">
@@ -36,7 +37,7 @@
             <input id="login-password" type="password" autocomplete="current-password" minlength="10" placeholder="Sua senha">
           </label>
           <button class="link-btn password-toggle" id="toggle-password" type="button" aria-pressed="false">Mostrar senha</button>
-          <button class="btn primary" type="submit">Entrar</button>
+          <button class="btn subtle" type="submit">Entrar com senha</button>
         </form>
         <div id="auth-status" class="status" role="status" aria-live="polite"></div>
       </div>
@@ -453,7 +454,27 @@
     </div>
   </dialog>
 
+  <dialog id="mfa-dialog" aria-labelledby="mfa-title">
+    <form id="mfa-form" class="mfa-card">
+      <h2 id="mfa-title">Verificação em duas etapas</h2>
+      <p id="mfa-instructions">Use o código de 6 números do seu aplicativo autenticador.</p>
+      <button id="mfa-setup" type="button" class="btn primary">Configurar autenticador</button>
+      <img id="mfa-qr" alt="QR Code para adicionar esta conta ao autenticador" width="200" height="200" hidden>
+      <details id="mfa-manual" hidden>
+        <summary>Não consigo escanear o QR Code</summary>
+        <p>Adicione uma conta manual no aplicativo usando a chave abaixo. Não compartilhe esta chave.</p>
+        <p id="mfa-secret" class="mfa-secret"></p>
+      </details>
+      <label for="mfa-code">Código do aplicativo</label>
+      <input id="mfa-code" class="mfa-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000">
+      <p id="mfa-status" role="status" class="mfa-status"></p>
+      <div class="mfa-actions">
+        <button id="mfa-cancel" type="button" class="btn subtle">Cancelar e sair</button>
+        <button id="mfa-confirm" type="submit" class="btn primary">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-  <script src="js/admin.js?v=20261217-ux-integrada" defer></script>
+  <script src="js/admin.js?v=20261217-google-mfa" defer></script>
 </body>
 </html>
