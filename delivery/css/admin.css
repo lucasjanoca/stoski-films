@@ -34,7 +34,7 @@
 .topbar-actions{display:flex;gap:10px}
 .alerts{display:grid;gap:10px;margin-bottom:18px}
 .alerts:empty{display:none}
-.view{animation:dl-fade .35s ease}
+.view{animation:none}
 
 /* Avisos */
 .notice{display:flex;align-items:flex-start;gap:12px;margin:0;padding:14px 16px;border-radius:var(--radius-sm);border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:14px;line-height:1.55}

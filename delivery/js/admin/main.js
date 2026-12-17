@@ -234,6 +234,7 @@ function activate(view, { kicker, title, nav }) {
   for (const el of $$('.view')) el.hidden = el.id !== 'view-' + view;
   $('#view-kicker').textContent = kicker;
   $('#view-title').textContent = title;
+  $('#new-event-btn').parentElement.hidden = !['overview','events'].includes(view);
   $$('.rail-nav a').forEach(a => { if (a.dataset.route === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.title = title + ' · Entregas · Stoski Films';
 }

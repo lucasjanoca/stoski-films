@@ -404,6 +404,7 @@ async function adminTests() {
     await page.waitForSelector('#view-overview .stats');
     assert((await page.textContent('#alerts')).includes('85%'), 'alerta de 85%');
     assert((await page.textContent('#view-overview')).includes('Família A'), 'lista de expirando');
+    assert(await page.locator('#view-overview').evaluate(el => Number(getComputedStyle(el).opacity) === 1), 'painel já visível sem animação de entrada');
     await shot(page, 'admin-visao-geral');
     await close(page);
   });
