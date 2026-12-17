@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@400;500;600&family=Playfair+Display:ital,wght@1,500;1,600&display=swap">
   <link rel="stylesheet" href="css/delivery-base.css?v=20261209">
-  <link rel="stylesheet" href="css/gallery.css?v=20261209">
-  <script type="module" src="js/gallery.js?v=20261217"></script>
+  <link rel="stylesheet" href="css/gallery.css?v=20261217-cinema">
+  <script type="module" src="js/gallery.js?v=20261217-cinema"></script>
 </head>
 <body class="dl dl-client" data-view="loading">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -65,24 +65,15 @@
     <!-- Galeria -->
     <div id="view-gallery" hidden>
       <section class="marquee" aria-labelledby="event-title">
-        <div class="marquee-media">
-          <img id="event-cover" alt="" decoding="async" fetchpriority="high" hidden>
-          <span class="grain" aria-hidden="true"></span>
-          <span class="bar bar-top" aria-hidden="true"></span>
-          <span class="bar bar-bottom" aria-hidden="true"></span>
-        </div>
         <div class="marquee-copy">
           <p id="event-kicker" class="kicker"></p>
           <h1 id="event-title" class="marquee-title"></h1>
-          <p id="event-message" class="marquee-message" hidden></p>
-          <dl id="event-slate" class="slate"></dl>
-          <a class="btn btn-primary" href="#sessao">Assistir agora</a>
         </div>
       </section>
 
       <section id="sessao" class="theater" aria-labelledby="now-title">
         <div class="theater-frame">
-          <video id="player" controls playsinline preload="none" controlslist="nodownload"></video>
+          <video id="player" controls playsinline preload="none" controlslist="nodownload" aria-label="Filme selecionado"></video>
           <iframe id="youtube-player" title="Filme de demonstração" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen hidden></iframe>
           <button id="player-start" class="player-start" type="button"></button>
           <div id="player-error" class="player-error" role="alert" hidden>
@@ -91,7 +82,6 @@
           </div>
         </div>
         <div class="now">
-          <p class="kicker">Em exibição</p>
           <h2 id="now-title" class="now-title"></h2>
           <p id="now-meta" class="now-meta"></p>
           <div id="now-actions" class="now-actions"></div>
@@ -100,27 +90,30 @@
 
       <section class="reels" aria-labelledby="reels-title">
         <header class="section-top">
-          <p class="kicker">Sua coleção</p>
-          <h2 id="reels-title" class="section-title">Os filmes</h2>
-          <p class="section-note">Assista aqui na versão otimizada para tela ou baixe cada filme na qualidade original de entrega.</p>
+          <h2 id="reels-title" class="section-title">Seus filmes</h2>
         </header>
         <ol id="reel-list" class="reel-list"></ol>
       </section>
 
       <section id="archive" class="archive" aria-labelledby="archive-title">
         <div class="archive-copy">
-          <p class="kicker">Coleção completa</p>
-          <h2 id="archive-title" class="section-title">Baixar tudo de uma vez</h2>
+          <h2 id="archive-title" class="section-title">Download da coleção</h2>
           <p id="archive-text" class="section-note"></p>
-          <ul id="archive-tips" class="archive-tips"></ul>
+          <details id="archive-details" hidden><summary>Informações do download</summary><ul id="archive-tips" class="archive-tips"></ul></details>
         </div>
         <div id="archive-action" class="archive-action"></div>
       </section>
 
+      <details class="event-details">
+        <summary>Sobre esta entrega</summary>
+        <p id="event-message" class="marquee-message" hidden></p>
+        <dl id="event-slate" class="slate"></dl>
+      </details>
+
       <section class="care" aria-labelledby="care-title">
-        <h2 id="care-title" class="care-title">Guarde seus filmes com carinho</h2>
-        <p>Este acesso é pessoal e temporário. Baixe os originais e mantenha uma cópia em dois lugares diferentes — um HD externo e uma nuvem, por exemplo. <span id="care-expiry"></span></p>
-        <a id="care-contact" class="text-link" href="../contato.html">Falar com a Stoski Films</a>
+        <h2 id="care-title" class="sr-only">Contato e validade</h2>
+        <p id="care-expiry"></p>
+        <a id="care-contact" class="text-link" href="https://www.instagram.com/stoski_films/">Falar com a Stoski Films</a>
       </section>
     </div>
   </main>

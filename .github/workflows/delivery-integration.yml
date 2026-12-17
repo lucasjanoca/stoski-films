@@ -44,7 +44,17 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/delivery-browser/node_modules" >> "$GITHUB_ENV"
           echo "SUPABASE_UMD=$RUNNER_TEMP/supabase.js" >> "$GITHUB_ENV"
       - name: Browser tests with actual Supabase SDK and mocked APIs
+        env:
+          SHOTS: ${{ runner.temp }}/delivery-ui-shots
         run: node delivery/tests/run.mjs
+      - name: Upload visual regression screenshots (synthetic fixtures only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stoski-ui-screenshots
+          path: ${{ runner.temp }}/delivery-ui-shots
+          if-no-files-found: ignore
+          retention-days: 3
   hosted-preview:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

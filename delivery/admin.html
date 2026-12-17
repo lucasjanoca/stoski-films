@@ -14,9 +14,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@400;500;600&family=Playfair+Display:ital,wght@1,500&display=swap">
   <link rel="stylesheet" href="css/delivery-base.css?v=20261209">
-  <link rel="stylesheet" href="css/admin.css?v=20261209">
+  <link rel="stylesheet" href="css/admin.css?v=20261217-cinema">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
-  <script type="module" src="js/admin/main.js?v=20261209"></script>
+  <script type="module" src="js/admin/main.js?v=20261217-cinema"></script>
 </head>
 <body class="dl dl-admin" data-gate="checking">
   <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -26,7 +26,7 @@
   <section id="gate" class="gate" aria-labelledby="gate-title">
     <img src="../assets/logo-mark.svg" alt="" width="54" height="54">
     <p class="kicker">Painel · Entregas privadas</p>
-    <h1 id="gate-title" class="gate-title">Verificando acesso…</h1>
+    <h1 id="gate-title" class="gate-title">Entrando…</h1>
     <p id="gate-text" class="gate-text"></p>
     <div id="gate-actions" class="gate-actions"></div>
     <div class="spinner" id="gate-spinner" aria-hidden="true"></div>
@@ -34,9 +34,9 @@
 
   <div id="app" class="app" hidden>
     <aside class="rail" aria-label="Navegação das entregas">
-      <a class="rail-brand" href="../admin.html">
+      <a class="rail-brand" href="../admin.html" aria-label="Voltar ao painel principal">
         <img src="../assets/logo-mark.svg" alt="" width="34" height="34">
-        <span><strong>STOSKI FILMS</strong><small>Entregas</small></span>
+        <span><strong>STOSKI FILMS</strong><small>Painel principal ↗</small></span>
       </a>
       <nav class="rail-nav">
         <a href="#/visao-geral" data-route="overview">Visão geral</a>

@@ -143,6 +143,10 @@ async function clientTests() {
     eq(await page.getAttribute('#archive-action a', 'href'), API + '/archive', 'link do ZIP');
     eq(await page.getAttribute('.reel[data-film="f1"] a.btn-primary', 'href'), API + '/files/o1/download', 'download do original');
     assert((await page.textContent('.reel[data-film="f3"]')).includes('em preparação'), 'filme sem versão web sinalizado');
+    await noOverflow(page);
+    const screen = await page.locator('.theater-frame').boundingBox();
+    assert(screen && screen.y >= 0 && screen.y + screen.height <= 900, 'o telão deve aparecer inteiro na primeira tela do desktop');
+    eq(await page.getAttribute('#care-contact','href'), 'https://www.instagram.com/stoski_films/', 'contato pelo Instagram');
     await shot(page, 'cliente-galeria-desktop');
     await page.click('.reel[data-film="f2"] .reel-poster');
     eq(await page.getAttribute('#player', 'src'), API + '/files/w2/play', 'player usa rota /play');
@@ -258,6 +262,9 @@ async function clientTests() {
     await page.waitForSelector('#view-gallery:not([hidden])');
     await noOverflow(page);
     eq(await page.getAttribute('#expiry-chip', 'data-level'), 'warn', 'nível do aviso de expiração');
+    const screen = await page.locator('.theater-frame').boundingBox();
+    const viewport = page.viewportSize();
+    assert(screen && viewport && screen.y >= 0 && screen.y + screen.height <= viewport.height, 'o telão deve aparecer inteiro na primeira tela do celular');
     await shot(page, 'cliente-galeria-celular');
     await page.locator('.reel[data-film="f1"] a.btn-primary').scrollIntoViewIfNeeded();
     await page.click('.reel[data-film="f1"] a.btn-primary');
@@ -266,6 +273,16 @@ async function clientTests() {
     await shot(page, 'cliente-aviso-arquivo-grande');
     await page.click('#confirm-dialog button[value=cancel]');
     await page.goto(BASE + '/delivery/');
+    await close(page);
+  });
+
+  await test('prazo já vencido no payload não mostra a sala', async () => {
+    const page = await newPage();
+    await clientApi(page, { 'GET /session': () => ok({ status: 'active' }), 'GET /gallery': () => ok(galleryFixture({ expiresDays: -1 })) });
+    await page.goto(BASE + '/delivery/');
+    await page.waitForSelector('#view-message:not([hidden])');
+    assert(await page.isHidden('#view-gallery'), 'a galeria não pode reabrir depois do estado expirado');
+    eq(await page.locator('body').getAttribute('data-state'), 'expired', 'estado do acesso');
     await close(page);
   });
 

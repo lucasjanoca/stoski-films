@@ -124,7 +124,7 @@ function gate(title, text = '', actions = [], spinning = false) {
 }
 
 async function checkAccess() {
-  gate('Verificando acesso…', '', [], true);
+  gate('Entrando…', '', [], true);
   const session = await auth.session().catch(() => null);
   if (!session) {
     return gate('Entre pelo painel administrativo', 'As entregas usam a mesma conta do painel do site. Faça login e volte para esta página.',
@@ -216,7 +216,7 @@ function renderStorageWidgets() {
 const ROUTES = [
   [/^#?\/?(visao-geral)?$/, () => showOverview()],
   [/^#\/entregas$/, () => showEvents()],
-  [/^#\/entregas\/([^/]+)$/, m => showEvent(decodeURIComponent(m[1]))],
+  [/^#\/entregas\/([^/]+)$/, m => { try { return showEvent(decodeURIComponent(m[1])); } catch { return showEvents(); } }],
   [/^#\/atividade$/, () => showActivity()]
 ];
 

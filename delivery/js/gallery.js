@@ -268,6 +268,7 @@ function safeContact(url) {
 async function loadGallery() {
   const data = await api.get('/gallery');
   gallery = normalizeGallery(data);
+  if (gallery.event.expiresAt && parseDate(gallery.event.expiresAt).getTime() <= Date.now()) { stopPlayer(); return showMessage('expired'); }
   renderGallery();
   show('gallery');
   announce('Sua sala está pronta. ' + plural(gallery.films.length, 'filme disponível', 'filmes disponíveis') + '.');
@@ -281,23 +282,13 @@ function titleWithAmpersand(text) {
 
 function renderGallery() {
   const { event, films, archive } = gallery;
-  document.title = event.client + ' · Sala privada · Stoski Films';
+  document.title = event.client + ' · Sala de Cinema · Stoski Films';
 
   $('#event-kicker').textContent = event.title && event.title !== event.client ? event.title : 'Sua entrega';
   setChildren($('#event-title'), titleWithAmpersand(event.client));
   const message = $('#event-message');
   message.textContent = event.message;
   message.hidden = !event.message;
-
-  const cover = $('#event-cover');
-  if (event.cover) {
-    cover.hidden = false;
-    cover.src = event.cover;
-    cover.alt = 'Cena de ' + event.client;
-    cover.addEventListener('error', () => { cover.hidden = true; }, { once: true });
-  } else {
-    cover.hidden = true;
-  }
 
   const totalSeconds = films.reduce((s, f) => s + f.duration, 0);
   const slate = [
@@ -311,7 +302,7 @@ function renderGallery() {
   renderExpiry();
   renderReels();
   renderArchive(archive);
-  if (gallery.contact) $('#care-contact').href = gallery.contact;
+  $('#care-contact').href = CONTACT.href;
 
   const first = films.find(f => f.web?.available || (youtubeDemo && f.youtubeId)) || films[0];
   if (first) selectFilm(first, { autoplay: false });
@@ -322,7 +313,7 @@ function renderExpiry() {
   const chip = $('#expiry-chip');
   const days = daysUntil(gallery.event.expiresAt);
   clearTimeout(expiryTimer);
-  if (days === null) { chip.hidden = true; return; }
+  if (days === null) { chip.hidden = true; $('#care-expiry').textContent = ''; return; }
   chip.hidden = false;
   chip.dataset.level = days <= 3 ? 'critical' : days <= 7 ? 'warn' : 'ok';
   const label = days <= 1 ? 'Último dia de acesso' : days <= 7 ? `Expira em ${days} dias` : 'Disponível até ' + formatDate(gallery.event.expiresAt, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -342,33 +333,28 @@ function renderReels() {
     list.append(h('li', { class: 'reel-empty' }, 'Os filmes ainda estão sendo preparados. Volte em breve — você não precisa de um novo link.'));
     return;
   }
-  gallery.films.forEach((film, index) => {
-    const number = String(index + 1).padStart(2, '0');
+  gallery.films.forEach(film => {
     const canPlay = film.web?.available || (youtubeDemo && !!film.youtubeId);
     const poster = h('button', {
       class: 'reel-poster', type: 'button', disabled: !canPlay,
       'aria-label': canPlay ? `Assistir ${film.title}` : `${film.title}: versão para assistir em preparação`,
       onclick: () => selectFilm(film, { autoplay: true, scroll: true })
     },
-    film.poster ? h('img', { src: film.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'reel-poster-blank', 'aria-hidden': 'true' }, 'RL ' + number),
+    film.poster ? h('img', { src: film.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'reel-poster-blank', 'aria-hidden': 'true' }, icon('film')),
     canPlay ? h('span', { class: 'reel-play', 'aria-hidden': 'true' }, icon('play')) : null,
     film.duration ? h('span', { class: 'reel-tc', 'aria-hidden': 'true' }, formatTimecode(film.duration)) : null);
 
     const meta = [];
     if (film.duration) meta.push(formatDuration(film.duration));
-    if (film.original?.size) meta.push('Original ' + formatBytes(film.original.size));
     if (!canPlay) meta.push('Versão para tela em preparação');
 
     const actions = h('div', { class: 'reel-actions' },
-      canPlay ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => selectFilm(film, { autoplay: true, scroll: true }) }, icon('play'), 'Assistir') : null,
       downloadButton(film, 'btn-small'));
 
     list.append(h('li', { class: 'reel', dataset: { film: film.id } },
       poster,
       h('div', { class: 'reel-info' },
-        h('p', { class: 'reel-num' }, 'Rolo ' + number),
         h('h3', { class: 'reel-title' }, film.title),
-        film.subtitle ? h('p', { class: 'reel-sub' }, film.subtitle) : null,
         h('p', { class: 'reel-meta' }, meta.join(' · '))),
       actions));
   });
@@ -401,12 +387,13 @@ function selectFilm(film, { autoplay = false, scroll = false } = {}) {
   document.querySelectorAll('.reel').forEach(el => el.toggleAttribute('data-active', el.dataset.film === film.id));
 
   $('#now-title').textContent = film.title;
-  const meta = [film.subtitle, film.duration ? formatDuration(film.duration) : '', film.web?.available ? 'Versão otimizada para tela' : ''].filter(Boolean);
+  const meta = [film.duration ? formatDuration(film.duration) : '', film.subtitle].filter(Boolean);
   $('#now-meta').textContent = meta.join(' · ');
   setChildren($('#now-actions'), downloadButton(film));
 
   stopPlayer();
-  video.poster = film.poster || gallery.event.cover || '';
+  const poster = film.poster || gallery.event.cover || '';
+  if (poster) video.poster = poster; else video.removeAttribute('poster');
   if (!film.web?.available && !(youtubeDemo && film.youtubeId)) {
     start.hidden = false;
     start.disabled = true;
@@ -497,21 +484,25 @@ function renderArchive(archive) {
   const section = $('#archive');
   const text = $('#archive-text');
   const tips = $('#archive-tips');
+  const details = $('#archive-details');
+  details.hidden = true;
+  details.open = false;
   const action = $('#archive-action');
   clear(tips); clear(action);
   section.hidden = gallery.films.length < 2 && !archive.enabled;
   if (!archive.enabled) {
     section.dataset.enabled = 'false';
-    text.textContent = 'O download coletivo não está disponível para esta entrega no momento. Você pode baixar cada filme individualmente acima, sem perder qualidade.';
+    text.textContent = 'O ZIP ainda não está disponível. Baixe os filmes individualmente.';
     return;
   }
   section.dataset.enabled = 'true';
   if (youtubeDemo) {
-    text.textContent = 'Baixe os mesmos dois filmes completos desta galeria, em WebM 720p, com créditos e licença CC BY 3.0. O ZIP tem aproximadamente 294 MB.';
+    text.textContent = '2 filmes de demonstração · WebM 720p · CC BY 3.0 · 294 MB';
     action.append(h('a', {class:'btn btn-primary btn-large', href:"https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip", rel:'noopener', download:'stoski-filmes-demo.zip'}, icon('archive'), 'Baixar os dois filmes (ZIP)'));
     return;
   }
   text.textContent = `${plural(archive.count, 'arquivo original', 'arquivos originais')} em um único pacote ZIP de ${formatBytes(archive.size)}, sem recompressão.`;
+  details.hidden = false;
   [
     'Recomendado em computador, com internet estável (cabo ou Wi-Fi próximo ao roteador).',
     `Garanta pelo menos ${formatBytes(archive.size * 1.05, 0)} livres no disco de destino.`,

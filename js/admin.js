@@ -487,20 +487,27 @@
     const status = q('#mfa-status');
     const setup = q('#mfa-setup');
     const secret = q('#mfa-secret');
+    const qr = q('#mfa-qr');
+    const manual = q('#mfa-manual');
+    const instructions = q('#mfa-instructions');
+    const clearEnrollment = () => { secret.textContent = ''; qr.removeAttribute('src'); qr.hidden = true; manual.hidden = true; manual.open = false; };
     const factors = await client.auth.mfa.listFactors();
     if (factors.error || level.error) {
-      setAuthStatus('Não foi possível consultar o MFA. Saia e tente novamente.', 'error');
+      await client.auth.signOut({ scope: 'local' });
+      currentUser = null; currentAdmin = null;
+      setAuthStatus('Não foi possível consultar o autenticador. Entre novamente.', 'error');
       return false;
     }
     dialog.returnValue = '';
     let factor = factors.data.totp.find(item => item.status === 'verified');
     setup.hidden = Boolean(factor);
-    secret.textContent = '';
+    instructions.textContent = factor ? 'Digite o código de 6 números do aplicativo autenticador.' : 'Configure o Google Authenticator ou outro aplicativo TOTP no seu celular.';
+    clearEnrollment();
     status.textContent = '';
     code.value = '';
     return new Promise(resolve => {
       dialog.onclose = () => {
-        secret.textContent = '';
+        clearEnrollment();
         code.value = '';
         if (dialog.returnValue !== 'verified') {
           void client.auth.signOut({ scope: 'local' });
@@ -522,7 +529,12 @@
           if (result.error) throw result.error;
           factor = result.data;
           if (!dialog.open) return;
-          secret.textContent = 'No aplicativo autenticador, adicione uma conta por chave manual TOTP: ' + factor.totp.secret;
+          const qrCode = factor.totp.qr_code;
+          if (typeof qrCode === 'string' && /^data:image\/(?:svg\+xml|png)[;,]/i.test(qrCode)) { qr.src = qrCode; qr.hidden = false; }
+          secret.textContent = factor.totp.secret;
+          manual.hidden = false;
+          instructions.textContent = qr.hidden ? 'Adicione a chave manual no aplicativo e confirme o código de 6 números.' : 'Escaneie o QR Code no autenticador e confirme o código de 6 números.';
+          if (qr.hidden) manual.open = true;
           setup.hidden = true;
           code.focus();
         } catch {
