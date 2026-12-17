@@ -27,6 +27,7 @@
         <p class="auth-note">Gerencie seu site, clientes, filmes e acessos.</p>
 
         <form id="login-form" class="auth-form">
+          <button class="btn primary" id="google-login" type="button">Entrar com Google</button>
           <label>
             <span>E-mail</span>
             <input id="login-email" type="email" autocomplete="email" required placeholder="seu@email.com">
@@ -36,7 +37,7 @@
             <input id="login-password" type="password" autocomplete="current-password" minlength="10" placeholder="Sua senha">
           </label>
           <button class="link-btn password-toggle" id="toggle-password" type="button" aria-pressed="false">Mostrar senha</button>
-          <button class="btn primary" type="submit">Entrar</button>
+          <button class="btn subtle" type="submit">Entrar com senha</button>
         </form>
         <div id="auth-status" class="status" role="status" aria-live="polite"></div>
       </div>
