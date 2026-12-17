@@ -323,7 +323,6 @@
   }
 
   function bindStaticEvents() {
-    q('#login-form')?.addEventListener('submit', loginWithPassword);
     q('#google-login')?.addEventListener('click', loginWithGoogle);
     q('#service-create-form')?.addEventListener('submit', addServiceToCatalog);
     q('#create-service-category')?.addEventListener('click', () => {
@@ -339,14 +338,6 @@
     q('#unauthorized-logout')?.addEventListener('click', logout);
     saveBtn?.addEventListener('click', saveConfig);
     mobileSaveBtn?.addEventListener('click', saveConfig);
-    q('#toggle-password')?.addEventListener('click', () => {
-      const field = q('#login-password');
-      const button = q('#toggle-password');
-      const showing = field.type === 'password';
-      field.type = showing ? 'text' : 'password';
-      button.textContent = showing ? 'Ocultar senha' : 'Mostrar senha';
-      button.setAttribute('aria-pressed', String(showing));
-    });
     q('#add-admin-btn')?.addEventListener('click', openAdminDialog);
     q('#admin-cancel-btn')?.addEventListener('click', () => q('#admin-dialog')?.close());
     q('#admin-form')?.addEventListener('submit', addAdmin);
@@ -409,34 +400,13 @@
       });
       if (error) setAuthStatus(error.status === 429
         ? 'Muitas tentativas. Aguarde e tente novamente.'
-        : 'Não foi possível entrar com Google. Tente novamente ou use a senha.', 'error');
+        : 'Não foi possível entrar com Google. Tente novamente.', 'error');
     } catch (_) {
       setAuthStatus('Não foi possível conectar ao Google. Tente novamente.', 'error');
     } finally {
       button.disabled = false;
       if (passwordButton) passwordButton.disabled = false;
     }
-  }
-
-  async function loginWithPassword(event) {
-    event.preventDefault();
-    const email = q('#login-email').value.trim();
-    const password = q('#login-password').value;
-    if (!email || !password || email.length > 254 || password.length > 1024 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthStatus('Informe e-mail e senha.', 'error');
-      return;
-    }
-    const button = q('#login-form button[type="submit"]');
-    if (button?.disabled) return;
-    if (button) button.disabled = true;
-    setAuthStatus('Entrando…');
-    try {
-      const { data, error } = await client.auth.signInWithPassword({ email, password });
-      if (error) { setAuthStatus(error.status === 429 ? 'Muitas tentativas. Tente novamente mais tarde.' : 'Não foi possível entrar. Confira os dados e tente novamente.', 'error'); return; }
-      q('#login-password').value = '';
-      if (data?.user) await enterWithUser(data.user);
-    } catch (_) { setAuthStatus('Não foi possível conectar. Tente novamente.', 'error'); }
-    finally { if (button) button.disabled = false; }
   }
 
   function openPasswordDialog() {
@@ -511,8 +481,6 @@
       return;
     }
 
-    if (!await verifyAdminMfa()) return;
-
     q('#user-name').textContent = currentAdmin.name || (currentAdmin.role === 'owner' ? 'Proprietário' : 'Editor');
     q('#user-email').textContent = user.email || '';
     document.body.dataset.role = currentAdmin.role;
@@ -521,97 +489,6 @@
     showOnly('dashboard');
     await loadConfig();
     await loadAdmins();
-  }
-
-  async function verifyAdminMfa() {
-    const level = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (level.data?.currentLevel === 'aal2') return true;
-    showOnly('auth');
-    setAuthStatus('Confirme sua identidade com o aplicativo autenticador.');
-    const dialog = q('#mfa-dialog');
-    const form = q('#mfa-form');
-    const code = q('#mfa-code');
-    const status = q('#mfa-status');
-    const setup = q('#mfa-setup');
-    const secret = q('#mfa-secret');
-    const qr = q('#mfa-qr');
-    const manual = q('#mfa-manual');
-    const instructions = q('#mfa-instructions');
-    const clearEnrollment = () => { secret.textContent = ''; qr.removeAttribute('src'); qr.hidden = true; manual.hidden = true; manual.open = false; };
-    const factors = await client.auth.mfa.listFactors();
-    if (factors.error || level.error) {
-      await client.auth.signOut({ scope: 'local' });
-      currentUser = null; currentAdmin = null;
-      setAuthStatus('Não foi possível consultar o autenticador. Entre novamente.', 'error');
-      return false;
-    }
-    dialog.returnValue = '';
-    let factor = factors.data.totp.find(item => item.status === 'verified');
-    setup.hidden = Boolean(factor);
-    instructions.textContent = factor ? 'Digite o código de 6 números do aplicativo autenticador.' : 'Configure o Google Authenticator ou outro aplicativo TOTP no seu celular.';
-    clearEnrollment();
-    status.textContent = '';
-    code.value = '';
-    return new Promise(resolve => {
-      dialog.onclose = () => {
-        clearEnrollment();
-        code.value = '';
-        if (dialog.returnValue !== 'verified') {
-          void client.auth.signOut({ scope: 'local' });
-          resolve(false);
-          return;
-        }
-        resolve(true);
-      };
-      q('#mfa-cancel').onclick = () => dialog.close('cancel');
-      setup.onclick = async () => {
-        setup.disabled = true;
-        try {
-          const stale = factors.data.all.filter(item => item.factor_type === 'totp' && item.status === 'unverified' && item.friendly_name === 'Stoski Films');
-          for (const item of stale) {
-            const { error } = await client.auth.mfa.unenroll({ factorId: item.id });
-            if (error) throw error;
-          }
-          const result = await client.auth.mfa.enroll({ factorType: 'totp', issuer: 'Stoski Films', friendlyName: 'Stoski Films' });
-          if (result.error) throw result.error;
-          factor = result.data;
-          if (!dialog.open) return;
-          const qrCode = factor.totp.qr_code;
-          if (typeof qrCode === 'string' && /^data:image\/(?:svg\+xml|png)[;,]/i.test(qrCode)) { qr.src = qrCode; qr.hidden = false; }
-          secret.textContent = factor.totp.secret;
-          manual.hidden = false;
-          instructions.textContent = qr.hidden ? 'Adicione a chave manual no aplicativo e confirme o código de 6 números.' : 'Escaneie o QR Code no autenticador e confirme o código de 6 números.';
-          if (qr.hidden) manual.open = true;
-          setup.hidden = true;
-          code.focus();
-        } catch {
-          status.textContent = 'Falha ao configurar o autenticador. Tente novamente.';
-        } finally {
-          setup.disabled = false;
-        }
-      };
-      form.onsubmit = async event => {
-        event.preventDefault();
-        if (!factor) {
-          status.textContent = 'Configure o aplicativo autenticador primeiro.';
-          return;
-        }
-        const submit = q('#mfa-confirm');
-        submit.disabled = true;
-        try {
-          const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.value });
-          if (error) throw error;
-          const assurance = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-          if (assurance.error || assurance.data?.currentLevel !== 'aal2') throw new Error('MFA');
-          if (dialog.open) dialog.close('verified');
-        } catch {
-          status.textContent = 'Código inválido ou expirado. Aguarde o próximo código e tente novamente.';
-        } finally {
-          submit.disabled = false;
-        }
-      };
-      dialog.showModal();
-    });
   }
 
   async function loadConfig() {
