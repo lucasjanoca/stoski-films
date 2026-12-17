@@ -302,8 +302,21 @@
         showOnly('auth');
       }
     });
-    const authError = new URLSearchParams(location.search).get('error_description');
-    if (authError) setAuthStatus('Este link de acesso expirou ou não é válido. Solicite outro link ao responsável pelo painel.', 'error');
+    const authQuery = new URLSearchParams(location.search);
+    const authHash = new URLSearchParams(location.hash.slice(1));
+    const hasAuthError = ['error', 'error_code', 'error_description'].some(key =>
+      authQuery.has(key) || authHash.has(key));
+    if (hasAuthError) {
+      // OAuth and recovery errors are never displayed verbatim.
+      setAuthStatus('Não foi possível concluir o acesso. Tente novamente.', 'error');
+      const clean = new URL(location.href);
+      for (const key of ['error', 'error_code', 'error_description']) {
+        clean.searchParams.delete(key);
+        authHash.delete(key);
+      }
+      clean.hash = authHash.toString();
+      history.replaceState(null, '', clean);
+    }
     const { data } = await client.auth.getSession();
     if (data?.session?.user && !q('#password-dialog').open) await enterWithUser(data.session.user);
     else showOnly('auth');
@@ -311,6 +324,7 @@
 
   function bindStaticEvents() {
     q('#login-form')?.addEventListener('submit', loginWithPassword);
+    q('#google-login')?.addEventListener('click', loginWithGoogle);
     q('#service-create-form')?.addEventListener('submit', addServiceToCatalog);
     q('#create-service-category')?.addEventListener('click', () => {
       const dialog = q('#service-category-dialog');
@@ -371,6 +385,37 @@
       event.preventDefault();
       event.returnValue = '';
     });
+  }
+
+  async function loginWithGoogle() {
+    const button = q('#google-login');
+    const passwordButton = q('#login-form button[type="submit"]');
+    if (!button || button.disabled || passwordButton?.disabled) return;
+    const origin = 'https://stoski-films.infotech-io.com.br';
+    if (location.origin !== origin) {
+      setAuthStatus('Entre pelo endereço oficial da Stoski Films para usar o Google.', 'error');
+      return;
+    }
+    button.disabled = true;
+    if (passwordButton) passwordButton.disabled = true;
+    setAuthStatus('Redirecionando para o Google…');
+    try {
+      const { error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: origin + '/admin.html',
+          queryParams: { prompt: 'select_account' }
+        }
+      });
+      if (error) setAuthStatus(error.status === 429
+        ? 'Muitas tentativas. Aguarde e tente novamente.'
+        : 'Não foi possível entrar com Google. Tente novamente ou use a senha.', 'error');
+    } catch (_) {
+      setAuthStatus('Não foi possível conectar ao Google. Tente novamente.', 'error');
+    } finally {
+      button.disabled = false;
+      if (passwordButton) passwordButton.disabled = false;
+    }
   }
 
   async function loginWithPassword(event) {
