@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0a">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://yncspxfsvlqdnodlsosb.supabase.co; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; form-action 'self'; upgrade-insecure-requests">
-  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <title>Painel ADM | Stoski Films</title>
   <link rel="icon" href="assets/favicon.svg?v=20261104-svg-sf" type="image/svg+xml">
@@ -24,9 +24,10 @@
         </a>
         <p class="eyebrow">Painel administrativo</p>
         <h1>Stoski Films</h1>
-        <p class="auth-note">Gerencie seus trabalhos, vídeos, serviços e contatos.</p>
+        <p class="auth-note">Gerencie seu site, clientes, filmes e acessos.</p>
 
         <form id="login-form" class="auth-form">
+          <button class="btn primary" id="google-login" type="button">Entrar com Google</button>
           <label>
             <span>E-mail</span>
             <input id="login-email" type="email" autocomplete="email" required placeholder="seu@email.com">
@@ -36,7 +37,7 @@
             <input id="login-password" type="password" autocomplete="current-password" minlength="10" placeholder="Sua senha">
           </label>
           <button class="link-btn password-toggle" id="toggle-password" type="button" aria-pressed="false">Mostrar senha</button>
-          <button class="btn primary" type="submit">Entrar</button>
+          <button class="btn subtle" type="submit">Entrar com senha</button>
         </form>
         <div id="auth-status" class="status" role="status" aria-live="polite"></div>
       </div>
@@ -77,6 +78,8 @@
               <button class="nav-item owner-only" data-panel="admins" type="button"><span class="nav-item-icon" aria-hidden="true">♙</span> Administradores</button>
             </div>
           </details>
+          <p class="nav-group-label nav-delivery-label">Entregas privadas</p>
+          <a class="nav-item nav-delivery" href="delivery/admin.html"><span class="nav-item-icon" aria-hidden="true">▸</span> Sala de Cinema</a>
         </nav>
 
         <div class="sidebar-foot">
@@ -453,6 +456,26 @@
     </div>
   </dialog>
 
+  <dialog id="mfa-dialog" aria-labelledby="mfa-title">
+    <form id="mfa-form" class="mfa-card">
+      <h2 id="mfa-title">Verificação em duas etapas</h2>
+      <p id="mfa-instructions">Use o código de 6 números do seu aplicativo autenticador.</p>
+      <button id="mfa-setup" type="button" class="btn primary">Configurar autenticador</button>
+      <img id="mfa-qr" alt="QR Code para adicionar esta conta ao autenticador" width="200" height="200" hidden>
+      <details id="mfa-manual" hidden>
+        <summary>Não consigo escanear o QR Code</summary>
+        <p>Adicione uma conta manual no aplicativo usando a chave abaixo. Não compartilhe esta chave.</p>
+        <p id="mfa-secret" class="mfa-secret"></p>
+      </details>
+      <label for="mfa-code">Código do aplicativo</label>
+      <input id="mfa-code" class="mfa-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000">
+      <p id="mfa-status" role="status" class="mfa-status"></p>
+      <div class="mfa-actions">
+        <button id="mfa-cancel" type="button" class="btn subtle">Cancelar e sair</button>
+        <button id="mfa-confirm" type="submit" class="btn primary">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
   <script src="js/admin.js?v=20261217-ux-integrada" defer></script>
 </body>

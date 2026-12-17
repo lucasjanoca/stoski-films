@@ -1,8 +1,8 @@
 // Upload multipart retomável direto para o R2 via URLs pré-assinadas.
 // Fluxo do contrato:
-//   POST /admin/uploads/init           → { upload_id, part_size_bytes, part_count }
-//   GET  /admin/uploads/:id            → { status, part_size_bytes, uploaded_parts: [{ part_number, etag, size_bytes }] }
-//   POST /admin/uploads/:id/parts      → { parts: [{ part_number, url }] }
+//   POST /admin/uploads/init           → { id, partSize, state }
+//   GET  /admin/uploads/:id?after=0    → { state, partSize, parts: [{ partNumber, etag, bytes }], nextAfter }
+//   POST /admin/uploads/:id/parts      → { url, headers, expiresIn }
 //   PUT  <url pré-assinada>            → cabeçalho ETag (CORS do R2 precisa expor ETag)
 //   POST /admin/uploads/:id/complete   → arquivo criado
 //   POST /admin/uploads/:id/abort
@@ -12,6 +12,11 @@ import { UPLOAD, FEATURES } from './config.js';
 import { contentTypeFor, fingerprint } from './upload-rules.js';
 
 const STORE_KEY = 'stoski_delivery_uploads_v1';
+
+// MD5 calculation using shared pure JS module
+// Computes MD5 over exact Blob slice that will be sent by PUT
+
+import { md5Base64 } from './md5.js';
 
 /* ---------- Registro local de uploads interrompidos (sem segredos) ---------- */
 
@@ -41,10 +46,23 @@ export class PartError extends Error {
   constructor(code, status = 0) { super(code); this.code = code; this.status = status; }
 }
 
-export function xhrPut(url, blob, { onProgress, signal } = {}) {
+// Hash the exact bytes sent by PUT, with the server-provided part size.
+async function computePartMd5(blob, worker) {
+  if (worker) {
+    try { return await worker.compute(blob); } catch (_) { /* fallback if worker unavailable */ }
+  }
+  return md5Base64(new Uint8Array(await blob.arrayBuffer()));
+}
+
+export function xhrPut(url, blob, { onProgress, signal, headers } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url, true);
+    xhr.timeout = 30 * 60 * 1000;
+    // Send Content-MD5 header if provided - backend expects it for integrity check
+    if (headers && headers['Content-MD5']) {
+      xhr.setRequestHeader('Content-MD5', headers['Content-MD5']);
+    }
     xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress?.(e.loaded); };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -61,7 +79,7 @@ export function xhrPut(url, blob, { onProgress, signal } = {}) {
     xhr.ontimeout = () => reject(new PartError('network_error'));
     xhr.onabort = () => reject(new PartError('aborted'));
     if (signal) {
-      if (signal.aborted) return xhr.abort();
+      if (signal.aborted) return reject(new PartError('aborted'));
       signal.addEventListener('abort', () => xhr.abort(), { once: true });
     }
     xhr.send(blob);
@@ -70,7 +88,51 @@ export function xhrPut(url, blob, { onProgress, signal } = {}) {
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/* ---------- Upload ---------- */
+// One worker per upload; correlate parallel part requests, never transfer a File.
+export function createMd5Worker() {
+  if (typeof Worker === 'undefined') return null;
+  let worker;
+  try { worker = new Worker(new URL('./md5-worker.js', import.meta.url), { type: 'module' }); }
+  catch (_) { return null; }
+  let sequence = 0;
+  let closed = false;
+  const pending = new Map();
+  function finish(id, error, value) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (error) entry.reject(error);
+    else entry.resolve(value);
+  }
+  function close() {
+    if (closed) return;
+    closed = true;
+    for (const id of pending.keys()) finish(id, new Error('MD5 worker stopped'));
+    worker.terminate();
+  }
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'done' && /^[A-Za-z0-9+/]{21}[AQgw]==$/.test(data.md5)) {
+      finish(data.requestId, null, data.md5);
+    } else {
+      finish(data.requestId, new Error(data.message || 'Invalid MD5 response'));
+    }
+  };
+  worker.onerror = close;
+  return {
+    compute(blob) {
+      if (closed) return Promise.reject(new Error('MD5 worker stopped'));
+      return new Promise((resolve, reject) => {
+        const requestId = ++sequence;
+        const timer = setTimeout(() => finish(requestId, new Error('MD5 worker timeout')), 30000);
+        pending.set(requestId, { resolve, reject, timer });
+        try { worker.postMessage({ requestId, blob }); }
+        catch (error) { finish(requestId, error); }
+      });
+    },
+    terminate: close
+  };
+}
 
 /**
  * Eventos (CustomEvent 'change'): detail = snapshot().
@@ -90,6 +152,7 @@ export class MultipartUpload extends EventTarget {
     this.uploadId = resume?.uploadId || null;
     this.partSize = resume?.partSize || 0;
     this.partCount = 0;
+    this.md5Worker = createMd5Worker();
     this.done = new Map();        // part_number → { etag, size }
     this.inflight = new Map();    // part_number → { loaded, controller }
     this.urls = new Map();        // part_number → url (memória apenas)
@@ -98,6 +161,7 @@ export class MultipartUpload extends EventTarget {
     this.result = null;
     this.crc32 = null;
     this._samples = [];
+    this._generation = 0;
     this._onOnline = () => { if (this.state === 'offline') this.resume(); };
     window.addEventListener('online', this._onOnline);
   }
@@ -145,25 +209,45 @@ export class MultipartUpload extends EventTarget {
     this._set('checking');
     try {
       if (this.uploadId) {
-        const status = await this.api.get('/admin/uploads/' + encodeURIComponent(this.uploadId));
-        if (status.status && status.status !== 'in_progress') throw Object.assign(new Error('upload_closed'), { code: 'upload_closed' });
-        this.partSize = Number(status.part_size_bytes) || this.partSize;
-        for (const part of status.uploaded_parts || []) {
-          this.done.set(Number(part.part_number), { etag: part.etag, size: Number(part.size_bytes) || this._partLength(Number(part.part_number)) });
-        }
+        const path = '/admin/uploads/' + encodeURIComponent(this.uploadId);
+        let after = 0;
+        let status;
+        this.done.clear();
+        do {
+          status = await this.api.get(path + '?after=' + after);
+          if (this.state === 'canceled') return;
+          if (status.state === 'ready') {
+            this.result = status;
+            this.partSize = Number(status.partSize);
+            this.partCount = Math.ceil(this.file.size / this.partSize);
+            for (let n = 1; n <= this.partCount; n++) this.done.set(n, { size: this._partLength(n) });
+            pendingStore.remove(this.uploadId);
+            this._cleanup();
+            this._set('completed');
+            return;
+          }
+          if (status.state !== 'uploading') throw new PartError('upload_closed');
+          this.partSize = Number(status.partSize);
+          for (const part of status.parts || []) {
+            this.done.set(Number(part.partNumber), { etag: part.etag, size: Number(part.bytes) });
+          }
+          const next = status.nextAfter;
+          if (next == null) break;
+          if (!Number.isInteger(next) || next <= after) throw new PartError('invalid_part_cursor');
+          after = next;
+        } while (this.state !== 'canceled');
       } else {
         const init = await this.api.post('/admin/uploads/init', {
-          event_id: this.eventId,
-          filename: this.file.name,
-          size_bytes: this.file.size,
-          content_type: contentTypeFor(this.file),
-          kind: this.kind,
+          eventId: this.eventId,
+          filmId: this.filmId ? this.filmId : undefined,
           title: this.title,
-          film_id: this.filmId || undefined,
-          last_modified: this.file.lastModified || undefined
+          kind: this.kind,
+          name: this.file.name,
+          mime: contentTypeFor(this.file),
+          bytes: this.file.size
         });
-        this.uploadId = String(init.upload_id);
-        this.partSize = Number(init.part_size_bytes);
+        this.uploadId = String(init.id);
+        this.partSize = Number(init.partSize);
       }
       if (this.state === 'canceled') {
         await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/abort', {}).catch(() => {});
@@ -178,7 +262,7 @@ export class MultipartUpload extends EventTarget {
       if (FEATURES.sendCrc32 && !this.crc32) this._computeCrc();
       await this._run();
     } catch (error) {
-      if (this.state === 'canceled') return;
+      if (['canceled','paused','offline'].includes(this.state)) return;
       this._fail(error);
     }
   }
@@ -189,73 +273,68 @@ export class MultipartUpload extends EventTarget {
   }
 
   async _run() {
+    const generation = ++this._generation;
     this._set('uploading');
     const queue = [];
     for (let n = 1; n <= this.partCount; n++) if (!this.done.has(n)) queue.push(n);
 
     const worker = async () => {
-      while (this.state === 'uploading' && queue.length) {
+      while (this.state === 'uploading' && generation === this._generation && queue.length) {
         const n = queue.shift();
         try {
-          await this._uploadPart(n);
+          await this._uploadPart(n, generation);
         } catch (error) {
-          if (this.state !== 'uploading') { queue.unshift(n); return; }
+          if (this.state !== 'uploading' || generation !== this._generation) return;
           throw error;
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(this.concurrency, queue.length || 1) }, worker));
-    if (this.state !== 'uploading') return;
+    if (this.state !== 'uploading' || generation !== this._generation) return;
     if (this.done.size !== this.partCount) return;
     await this._complete();
   }
 
-  async _url(n) {
-    if (this.urls.has(n)) return this.urls.get(n);
-    this._urlPending ||= new Map();
-    // Partes paralelas compartilham o mesmo pedido de lote em andamento.
-    if (this._urlPending.has(n)) {
-      await this._urlPending.get(n).catch(() => {});
-      if (this.urls.has(n)) return this.urls.get(n);
-    }
-    const wanted = [];
-    for (let k = n; k <= this.partCount && wanted.length < UPLOAD.urlBatch; k++) {
-      if (!this.done.has(k) && !this.urls.has(k) && !this._urlPending.has(k) && (k === n || !this.inflight.has(k))) wanted.push(k);
-    }
-    const request = this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/parts', { part_numbers: wanted })
-      .then(data => { for (const part of data.parts || []) this.urls.set(Number(part.part_number), part.url); })
-      .finally(() => { for (const k of wanted) this._urlPending.delete(k); });
-    for (const k of wanted) this._urlPending.set(k, request);
-    await request;
-    if (!this.urls.has(n)) throw Object.assign(new Error('missing_part_url'), { code: 'missing_part_url' });
-    return this.urls.get(n);
+  async _url(n, blob) {
+    const cached = this.urls.get(n);
+    if (cached && cached.expiresAt > Date.now() + 5000) return cached;
+    const md5 = await computePartMd5(blob, this.md5Worker);
+    const data = await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/parts', { partNumber: n, md5 });
+    if (!data.url || data.headers?.['Content-MD5'] !== md5) throw new PartError('missing_part_url');
+    const entry = { url: data.url, headers: data.headers, expiresAt: Date.now() + (Number(data.expiresIn) || 300) * 1000 };
+    this.urls.set(n, entry);
+    return entry;
   }
 
-  async _uploadPart(n) {
+  async _uploadPart(n, generation) {
     const start = (n - 1) * this.partSize;
     const blob = this.file.slice(start, start + this._partLength(n));
     let attempt = 0;
     let refreshedUrl = false;
-    while (this.state === 'uploading') {
+    while (this.state === 'uploading' && generation === this._generation) {
       const controller = new AbortController();
       this.inflight.set(n, { loaded: 0, controller });
       try {
-        const url = await this._url(n);
-        const { etag } = await this.putPart(url, blob, {
+        const signed = await this._url(n, blob);
+        if (controller.signal.aborted || this.state !== 'uploading' || generation !== this._generation) throw new PartError('aborted');
+        const { etag } = await this.putPart(signed.url, blob, {
           signal: controller.signal,
-          onProgress: loaded => { const entry = this.inflight.get(n); if (entry) { entry.loaded = loaded; this._throttledEmit(); } }
+          onProgress: loaded => { const entry = this.inflight.get(n); if (entry?.controller === controller) { entry.loaded = loaded; this._throttledEmit(); } },
+          headers: signed.headers
         });
+        if (generation !== this._generation || controller.signal.aborted) return;
         this.inflight.delete(n);
         this.done.set(n, { etag, size: blob.size });
         this.urls.delete(n);
         this._emit();
         return;
       } catch (error) {
-        this.inflight.delete(n);
-        if (this.state !== 'uploading' || error.code === 'aborted') throw error;
+        if (this.inflight.get(n)?.controller === controller) this.inflight.delete(n);
+        if (generation !== this._generation || this.state !== 'uploading' || error.code === 'aborted') throw error;
         if (error.code === 'url_expired' && !refreshedUrl) { this.urls.delete(n); refreshedUrl = true; continue; }
         if (error.code === 'etag_not_exposed') throw error;
         if (error.code === 'network_error' && navigator.onLine === false) {
+          ++this._generation;
           this.state = 'offline';
           for (const { controller } of this.inflight.values()) controller.abort();
           this.inflight.clear();
@@ -278,7 +357,7 @@ export class MultipartUpload extends EventTarget {
   async _complete() {
     this._set('completing');
     if (FEATURES.sendCrc32) await this._crcReady;
-    const parts = [...this.done.entries()].sort((a, b) => a[0] - b[0]).map(([part_number, p]) => ({ part_number, etag: p.etag }));
+    const parts = [...this.done.entries()].sort((a, b) => a[0] - b[0]).map(([part_number, p]) => ({ partNumber: part_number, etag: p.etag }));
     const body = { parts };
     if (FEATURES.sendCrc32 && this.crc32) body.checksum_crc32 = this.crc32;
     this.result = await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/complete', body);
@@ -302,6 +381,7 @@ export class MultipartUpload extends EventTarget {
 
   pause() {
     if (this.state !== 'uploading' && this.state !== 'offline') return;
+    ++this._generation;
     this.state = 'paused';
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
@@ -310,16 +390,17 @@ export class MultipartUpload extends EventTarget {
 
   resume() {
     if (!['paused', 'offline', 'error'].includes(this.state)) return;
-    if (this.uploadId && this.partCount) {
-      this.error = null;
-      this._run().catch(error => { if (this.state !== 'canceled' && this.state !== 'paused') this._fail(error); });
+    if (this.uploadId && this.partCount && this.done.size === this.partCount) {
+      this._complete().catch(error => { if (this.state !== 'canceled') this._fail(error); });
     } else {
       this.start();
     }
   }
 
   async cancel() {
+    if (['completed','canceled','completing'].includes(this.state)) return;
     const previous = this.state;
+    ++this._generation;
     this.state = 'canceled';
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
@@ -332,6 +413,7 @@ export class MultipartUpload extends EventTarget {
   }
 
   _fail(error) {
+    ++this._generation;
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
     if (this.state === 'offline') return this._emit();
@@ -341,12 +423,14 @@ export class MultipartUpload extends EventTarget {
   _cleanup() {
     window.removeEventListener('online', this._onOnline);
     this.urls.clear();
+    this.md5Worker?.terminate();
   }
 }
 
 export const UPLOAD_ERRORS = {
   etag_not_exposed: 'O armazenamento não expôs o cabeçalho ETag (configuração CORS do R2). Avise o suporte técnico.',
   upload_closed: 'Este envio já foi finalizado ou cancelado no servidor. Inicie um novo envio.',
+  invalid_part_cursor: 'O servidor retornou uma paginação inválida. Tente retomar.',
   invalid_part_size: 'O servidor retornou um tamanho de parte inválido.',
   missing_part_url: 'O servidor não forneceu o endereço de envio de uma parte.',
   network_error: 'Conexão perdida. O envio pode ser retomado.',

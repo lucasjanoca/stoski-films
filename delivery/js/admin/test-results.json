@@ -1,0 +1,199 @@
+{
+  "total": 21,
+  "passed": 19,
+  "failed": 2,
+  "blocked": 0,
+  "notRun": 0,
+  "exitCode": 1,
+  "tests": [
+    {
+      "name": "MD5 vector \"abc\"",
+      "category": "md5",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.786Z"
+    },
+    {
+      "name": "MD5 vector \"fox\"",
+      "category": "md5",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.787Z"
+    },
+    {
+      "name": "MD5 Base64 format regex",
+      "category": "md5",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.787Z"
+    },
+    {
+      "name": "PIN 6 digits valid",
+      "category": "pin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.787Z"
+    },
+    {
+      "name": "PIN with leading zeros valid",
+      "category": "pin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.787Z"
+    },
+    {
+      "name": "PIN too short rejected",
+      "category": "pin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.788Z"
+    },
+    {
+      "name": "PIN too long rejected",
+      "category": "pin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.788Z"
+    },
+    {
+      "name": "PIN format function runs",
+      "category": "pin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.788Z"
+    },
+    {
+      "name": "Generate valid PIN",
+      "category": "pin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.788Z"
+    },
+    {
+      "name": "Links tests",
+      "category": "links",
+      "passed": true,
+      "failed": false,
+      "blocked": true,
+      "exitCode": 1,
+      "timestamp": "2026-12-11T15:15:37.788Z"
+    },
+    {
+      "name": "Register event",
+      "category": "admin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.789Z"
+    },
+    {
+      "name": "Get registered event",
+      "category": "admin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.789Z"
+    },
+    {
+      "name": "Form validation runs",
+      "category": "admin",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Admin tests",
+      "category": "admin",
+      "passed": true,
+      "failed": false,
+      "blocked": true,
+      "exitCode": 1,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Load film",
+      "category": "gallery",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Player state management",
+      "category": "gallery",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Seek to time",
+      "category": "gallery",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Get current time",
+      "category": "gallery",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Set volume",
+      "category": "gallery",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Set playback rate",
+      "category": "gallery",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    },
+    {
+      "name": "Get range headers",
+      "category": "gallery",
+      "passed": true,
+      "failed": false,
+      "blocked": false,
+      "exitCode": 0,
+      "timestamp": "2026-12-11T15:15:37.790Z"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+# Auditoria de segurança — 14/12/2026
+
+Registro anterior à consolidação. A situação atual das 12 tabelas e dos controles de produção está em [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+
+Escopo: branch de integração da Stoski Films, Worker de homologação, Supabase isolado e inspeção somente leitura do CMS de produção.
+
+**Alterações:** MFA obrigatório no CMS de homologação (verificado um proprietário com TOTP antes da ativação); bucket público de mídia institucional limitado pelo servidor a 50 MiB e MIME permitidos; bloqueio de origem externa e Sec-Fetch-Site cross-site na API, exigência de HTTPS, falha fechada sem credenciais, registro sanitizado de rejeições, prevenção de envios duplicados no login, mensagens genéricas, lista MIME exata e empacotamento estático somente de arquivos rastreados e permitidos. A chave publicável permanece no navegador por design, sem permissão sobre dados privados.
+
+**Validação:** consulta SQL real confirmou RLS nas 12 tabelas Stoski em homologação (9 de entrega); produção tem 3 tabelas CMS com RLS, bucket institucional já limitado a 50 MiB, mas nenhum administrador com MFA verificado e nenhuma tabela de entrega. Não habilitar MFA em produção antes de cadastrar e testar o fator de um proprietário. Testes de invasão controlados no próprio código e endpoints isolados: origem forjada, acesso sem sessão, IDOR, PIN, cookie, HTTP, ausência de segredos, arquivo privado exposto. CI de histórico Git com resultados redigidos, npm audit dos pacotes e SDK, inspeção do artefato; consultar resultados reais da execução antes de declarar aprovação.
+
+**Pendências de publicação:** segredos do Worker (SUPABASE_SERVICE_KEY; R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY quando uploads reais voltarem); MFA de produção, teste de sessão AAL2, roteamento na mesma origem, cookies HttpOnly também para o painel administrativo (SDK atual mantém sessão no navegador), política Auth de rate limit e expiração de recuperação (não verificada), alertas automáticos de login (logs estruturados não equivalem a alerta), CORS do Supabase e R2 produção, validação de upload real e limites por tipo, implantação de cabeçalhos HTTP na hospedagem final. GitHub Pages não aplica _headers. Sem checkout ou webhook de pagamento implementados; preço no servidor e assinatura de webhook serão requisitos se houver pagamentos. Formulário de orçamento atual apenas prepara mensagem WhatsApp, não cria transação. Nenhuma rotação sem identificação de credencial real e substituição coordenada. Nunca colocar segredo no chat.
+
+Não publicar o portal privado enquanto esses bloqueios críticos persistirem. O preview público dos filmes não contém dados de clientes.

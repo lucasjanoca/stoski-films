@@ -14,6 +14,7 @@ let gallery = null;
 let current = null;
 let expiryTimer = null;
 let isDemo = false;
+let youtubeDemo = false;
 
 /* ---------- Mensagens de estado ---------- */
 
@@ -67,14 +68,14 @@ const STATES = {
 };
 
 function stateForError(error) {
-  switch (error?.code) {
+  switch (error?.code?.toLowerCase()) {
     case 'link_expired': case 'event_expired': case 'access_expired': case 'gone': return 'expired';
     case 'link_revoked': case 'access_revoked': return 'revoked';
-    case 'session_expired': return 'session_expired';
-    case 'invalid_token': case 'link_not_found': case 'not_found': return 'invalid';
+    case 'session_invalid': case 'session_expired': return 'session_expired';
+    case 'link_invalid': case 'invalid_token': case 'link_not_found': case 'not_found': return 'invalid';
     case 'rate_limited': return 'rate_limited';
     case 'pin_locked': return 'pin_locked';
-    case 'unauthorized': case 'forbidden': case 'session_missing': case 'pin_required': return 'unauthorized';
+    case 'unauthorized': case 'forbidden': case 'session_required': case 'session_missing': case 'pin_required': return 'unauthorized';
     case 'network_error': case 'timeout': return 'network';
     default: return 'error';
   }
@@ -110,13 +111,15 @@ function showMessage(key) {
 function takeTokenFromUrl() {
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
   const query = new URLSearchParams(location.search);
-  const token = hash.get('t') || query.get('t');
-  if (token) {
+  const rawHash = location.hash.slice(1);
+  const token = hash.get('t') ?? (rawHash && !rawHash.includes('=') ? rawHash : null);
+  const queryToken = query.has('t');
+  if (token !== null || queryToken) {
     query.delete('t');
     const qs = query.toString();
     history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
   }
-  return token && /^[A-Za-z0-9_-]{16,256}$/.test(token) ? token : (token ? '' : null);
+  return token !== null ? (/^[a-f0-9]{64}$/.test(token) || demoState() && /^[A-Za-z0-9_-]{16,256}$/.test(token) ? token : '') : (queryToken ? '' : null);
 }
 
 let pendingToken = null;
@@ -127,14 +130,15 @@ async function boot() {
     if (pendingToken === '') return showMessage('invalid');
     if (pendingToken) {
       const token = pendingToken;
-      pendingToken = null;
       const result = await api.post('/access/exchange', { token });
-      if (result?.status === 'pin_required') return showPin();
+      pendingToken = null;
+      if (result?.pinRequired === true || result?.status === 'pin_required') return showPin();
     }
     const session = await api.get('/session');
-    if (session?.status === 'pin_required') return showPin();
+    if (session?.pinRequired === true || session?.status === 'pin_required') return showPin();
     await loadGallery();
   } catch (error) {
+    if (!['network_error','timeout'].includes(error?.code)) pendingToken = null;
     showMessage(stateForError(error));
   }
 }
@@ -155,8 +159,8 @@ async function submitPin(event) {
   const button = event.submitter || $('#pin-form button[type="submit"]');
   const pin = input.value.replace(/\D/g, '');
   input.value = pin;
-  if (!/^\d{4,8}$/.test(pin)) {
-    errorEl.textContent = 'Digite de 4 a 8 números.';
+  if (!/^\d{6,12}$/.test(pin)) {
+    errorEl.textContent = 'Digite de 6 a 12 números.';
     input.setAttribute('aria-invalid', 'true');
     input.focus();
     return;
@@ -170,7 +174,7 @@ async function submitPin(event) {
     show('loading');
     await loadGallery();
   } catch (error) {
-    if (error.code === 'pin_invalid') {
+    if (['pin_invalid', 'pin_invalid_or_locked'].includes(error.code?.toLowerCase())) {
       const left = error.details?.attempts_remaining;
       errorEl.textContent = 'PIN incorreto.' + (Number.isFinite(left) ? ` ${plural(left, 'tentativa restante', 'tentativas restantes')}.` : ' Confira e tente novamente.');
       input.setAttribute('aria-invalid', 'true');
@@ -194,9 +198,9 @@ function normalizeFile(file) {
   if (id === undefined || id === null) return null;
   return {
     id: String(id),
-    size: Number(file.size_bytes) || 0,
-    filename: file.filename || '',
-    mime: file.mime_type || '',
+    size: Number(file.bytes ?? file.size_bytes) || 0,
+    filename: file.name || file.filename || '',
+    mime: file.mime || file.mime_type || '',
     available: file.available !== false && (file.status ? file.status === 'ready' : true)
   };
 }
@@ -213,13 +217,14 @@ export function normalizeGallery(data = {}) {
       duration: Number(film.duration_seconds) || 0,
       order: Number.isFinite(film.order) ? film.order : index,
       poster: film.poster_url || '',
-      web: normalizeFile(film.web),
-      original: normalizeFile(film.original)
+      youtubeId: /^[A-Za-z0-9_-]{11}$/.test(film.youtubeId || '') ? film.youtubeId : null,
+      web: normalizeFile(film.web || data.files?.find(f => String(f.filmId ?? f.film_id) === String(film.id) && f.kind === 'web')),
+      original: normalizeFile(film.original || data.files?.find(f => String(f.filmId ?? f.film_id) === String(film.id) && f.kind === 'original'))
     }));
   } else if (Array.isArray(data.files)) {
     const groups = new Map();
     data.files.forEach((file, index) => {
-      const key = String(file.film_id ?? file.title ?? file.id);
+      const key = String(file.filmId ?? file.film_id ?? file.title ?? file.id);
       if (!groups.has(key)) {
         groups.set(key, { id: key, title: file.title || `Filme ${groups.size + 1}`, subtitle: file.description || '', duration: 0, order: file.order ?? index, poster: '', web: null, original: null });
       }
@@ -241,7 +246,7 @@ export function normalizeGallery(data = {}) {
       location: event.location || '',
       message: event.message || '',
       cover: event.cover?.url || event.cover_url || '',
-      expiresAt: event.access?.expires_at || event.expires_at || ''
+      expiresAt: event.expiresAt || event.access?.expires_at || event.expires_at || ''
     },
     films,
     archive: {
@@ -263,6 +268,7 @@ function safeContact(url) {
 async function loadGallery() {
   const data = await api.get('/gallery');
   gallery = normalizeGallery(data);
+  if (gallery.event.expiresAt && parseDate(gallery.event.expiresAt).getTime() <= Date.now()) { stopPlayer(); return showMessage('expired'); }
   renderGallery();
   show('gallery');
   announce('Sua sala está pronta. ' + plural(gallery.films.length, 'filme disponível', 'filmes disponíveis') + '.');
@@ -276,23 +282,13 @@ function titleWithAmpersand(text) {
 
 function renderGallery() {
   const { event, films, archive } = gallery;
-  document.title = event.client + ' · Sala privada · Stoski Films';
+  document.title = event.client + ' · Sala de Cinema · Stoski Films';
 
   $('#event-kicker').textContent = event.title && event.title !== event.client ? event.title : 'Sua entrega';
   setChildren($('#event-title'), titleWithAmpersand(event.client));
   const message = $('#event-message');
   message.textContent = event.message;
   message.hidden = !event.message;
-
-  const cover = $('#event-cover');
-  if (event.cover) {
-    cover.hidden = false;
-    cover.src = event.cover;
-    cover.alt = 'Cena de ' + event.client;
-    cover.addEventListener('error', () => { cover.hidden = true; }, { once: true });
-  } else {
-    cover.hidden = true;
-  }
 
   const totalSeconds = films.reduce((s, f) => s + f.duration, 0);
   const slate = [
@@ -306,9 +302,9 @@ function renderGallery() {
   renderExpiry();
   renderReels();
   renderArchive(archive);
-  if (gallery.contact) $('#care-contact').href = gallery.contact;
+  $('#care-contact').href = CONTACT.href;
 
-  const first = films.find(f => f.web?.available) || films[0];
+  const first = films.find(f => f.web?.available || (youtubeDemo && f.youtubeId)) || films[0];
   if (first) selectFilm(first, { autoplay: false });
   else renderEmptyTheater();
 }
@@ -317,7 +313,7 @@ function renderExpiry() {
   const chip = $('#expiry-chip');
   const days = daysUntil(gallery.event.expiresAt);
   clearTimeout(expiryTimer);
-  if (days === null) { chip.hidden = true; return; }
+  if (days === null) { chip.hidden = true; $('#care-expiry').textContent = ''; return; }
   chip.hidden = false;
   chip.dataset.level = days <= 3 ? 'critical' : days <= 7 ? 'warn' : 'ok';
   const label = days <= 1 ? 'Último dia de acesso' : days <= 7 ? `Expira em ${days} dias` : 'Disponível até ' + formatDate(gallery.event.expiresAt, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -327,7 +323,7 @@ function renderExpiry() {
   // Encerra a sala quando o prazo passar com a página aberta.
   const ms = parseDate(gallery.event.expiresAt).getTime() - Date.now();
   if (ms <= 0) return showMessage('expired');
-  if (ms < 2 ** 31 - 1) expiryTimer = setTimeout(() => { stopPlayer(); showMessage('expired'); }, ms);
+  expiryTimer = setTimeout(() => { if (Date.now() >= parseDate(gallery.event.expiresAt).getTime()) { stopPlayer(); showMessage('expired'); } else renderExpiry(); }, Math.min(ms, 2 ** 31 - 2));
 }
 
 function renderReels() {
@@ -337,39 +333,35 @@ function renderReels() {
     list.append(h('li', { class: 'reel-empty' }, 'Os filmes ainda estão sendo preparados. Volte em breve — você não precisa de um novo link.'));
     return;
   }
-  gallery.films.forEach((film, index) => {
-    const number = String(index + 1).padStart(2, '0');
-    const canPlay = film.web?.available;
+  gallery.films.forEach(film => {
+    const canPlay = film.web?.available || (youtubeDemo && !!film.youtubeId);
     const poster = h('button', {
       class: 'reel-poster', type: 'button', disabled: !canPlay,
       'aria-label': canPlay ? `Assistir ${film.title}` : `${film.title}: versão para assistir em preparação`,
       onclick: () => selectFilm(film, { autoplay: true, scroll: true })
     },
-    film.poster ? h('img', { src: film.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'reel-poster-blank', 'aria-hidden': 'true' }, 'RL ' + number),
+    film.poster ? h('img', { src: film.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'reel-poster-blank', 'aria-hidden': 'true' }, icon('film')),
     canPlay ? h('span', { class: 'reel-play', 'aria-hidden': 'true' }, icon('play')) : null,
     film.duration ? h('span', { class: 'reel-tc', 'aria-hidden': 'true' }, formatTimecode(film.duration)) : null);
 
     const meta = [];
     if (film.duration) meta.push(formatDuration(film.duration));
-    if (film.original?.size) meta.push('Original ' + formatBytes(film.original.size));
     if (!canPlay) meta.push('Versão para tela em preparação');
 
     const actions = h('div', { class: 'reel-actions' },
-      canPlay ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => selectFilm(film, { autoplay: true, scroll: true }) }, icon('play'), 'Assistir') : null,
       downloadButton(film, 'btn-small'));
 
     list.append(h('li', { class: 'reel', dataset: { film: film.id } },
       poster,
       h('div', { class: 'reel-info' },
-        h('p', { class: 'reel-num' }, 'Rolo ' + number),
         h('h3', { class: 'reel-title' }, film.title),
-        film.subtitle ? h('p', { class: 'reel-sub' }, film.subtitle) : null,
         h('p', { class: 'reel-meta' }, meta.join(' · '))),
       actions));
   });
 }
 
 function downloadButton(film, extra = '') {
+  if (youtubeDemo) return h('a', {class:'btn btn-ghost '+extra, href:'https://www.youtube.com/watch?v='+film.youtubeId, target:'_blank', rel:'noopener'}, 'Abrir no YouTube');
   const original = film.original;
   if (!original?.available) {
     return h('span', { class: 'btn btn-quiet ' + extra, 'aria-disabled': 'true' }, 'Original em preparação');
@@ -395,13 +387,14 @@ function selectFilm(film, { autoplay = false, scroll = false } = {}) {
   document.querySelectorAll('.reel').forEach(el => el.toggleAttribute('data-active', el.dataset.film === film.id));
 
   $('#now-title').textContent = film.title;
-  const meta = [film.subtitle, film.duration ? formatDuration(film.duration) : '', film.web?.available ? 'Versão otimizada para tela' : ''].filter(Boolean);
+  const meta = [film.duration ? formatDuration(film.duration) : '', film.subtitle].filter(Boolean);
   $('#now-meta').textContent = meta.join(' · ');
   setChildren($('#now-actions'), downloadButton(film));
 
   stopPlayer();
-  video.poster = film.poster || gallery.event.cover || '';
-  if (!film.web?.available) {
+  const poster = film.poster || gallery.event.cover || '';
+  if (poster) video.poster = poster; else video.removeAttribute('poster');
+  if (!film.web?.available && !(youtubeDemo && film.youtubeId)) {
     start.hidden = false;
     start.disabled = true;
     setChildren(start, h('span', { class: 'player-start-label' }, 'Versão para assistir em preparação'));
@@ -418,6 +411,15 @@ function selectFilm(film, { autoplay = false, scroll = false } = {}) {
 
 function play(film) {
   const video = $('#player');
+  if (youtubeDemo && film.youtubeId) {
+    const iframe = $('#youtube-player');
+    video.hidden = true;
+    iframe.hidden = false;
+    iframe.title = film.title + ' — YouTube';
+    iframe.src = 'https://www.youtube-nocookie.com/embed/' + film.youtubeId + '?autoplay=1&playsinline=1&rel=0';
+    $('#player-start').hidden = true;
+    return;
+  }
   if (isDemo) {
     const box = $('#player-error');
     box.querySelector('p').textContent = 'Demonstração: nenhum vídeo real é carregado. Com o backend ativo, o filme toca aqui com suporte a avanço e retomada.';
@@ -434,7 +436,10 @@ function play(film) {
 }
 
 function stopPlayer() {
+  const frame = $('#youtube-player');
+  if (frame) { frame.hidden = true; frame.removeAttribute('src'); }
   const video = $('#player');
+  video.hidden = false;
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -479,21 +484,30 @@ function renderArchive(archive) {
   const section = $('#archive');
   const text = $('#archive-text');
   const tips = $('#archive-tips');
+  const details = $('#archive-details');
+  details.hidden = true;
+  details.open = false;
   const action = $('#archive-action');
   clear(tips); clear(action);
   section.hidden = gallery.films.length < 2 && !archive.enabled;
   if (!archive.enabled) {
     section.dataset.enabled = 'false';
-    text.textContent = 'O download coletivo não está disponível para esta entrega no momento. Você pode baixar cada filme individualmente acima, sem perder qualidade.';
+    text.textContent = 'O ZIP ainda não está disponível. Baixe os filmes individualmente.';
     return;
   }
   section.dataset.enabled = 'true';
+  if (youtubeDemo) {
+    text.textContent = '2 filmes de demonstração · WebM 720p · CC BY 3.0 · 294 MB';
+    action.append(h('a', {class:'btn btn-primary btn-large', href:"https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip", rel:'noopener', download:'stoski-filmes-demo.zip'}, icon('archive'), 'Baixar os dois filmes (ZIP)'));
+    return;
+  }
   text.textContent = `${plural(archive.count, 'arquivo original', 'arquivos originais')} em um único pacote ZIP de ${formatBytes(archive.size)}, sem recompressão.`;
+  details.hidden = false;
   [
     'Recomendado em computador, com internet estável (cabo ou Wi-Fi próximo ao roteador).',
     `Garanta pelo menos ${formatBytes(archive.size * 1.05, 0)} livres no disco de destino.`,
     `Tempo estimado: cerca de ${estimateDownload(archive.size)} a 100 Mbps.`,
-    'Se a conexão cair, retome pelo gerenciador de downloads do navegador.'
+    'Neste modo, se a conexão cair, reinicie o download do ZIP.'
   ].forEach(tip => tips.append(h('li', {}, tip)));
   const link = h('a', { class: 'btn btn-primary btn-large', href: ARCHIVE_URL, rel: 'noopener', download: '' },
     icon('archive'), 'Baixar coleção (ZIP)', h('span', { class: 'btn-size' }, formatBytes(archive.size)));
@@ -539,6 +553,7 @@ async function init() {
     const { createDemoClientTransport } = await import('./demo/mock-api.js');
     $('#demo-banner').hidden = false;
     isDemo = true;
+    youtubeDemo = demo === 'youtube';
     api = createApi({ transport: createDemoClientTransport(demo) });
     if (demo === 'pin' && !pendingToken) pendingToken = 'demo-token-0000000000';
   } else {
@@ -546,10 +561,10 @@ async function init() {
   }
   setChildren($('#view-pin .state-mark'), icon('lock', 'icon icon-lg'));
   $('#pin-form').addEventListener('submit', submitPin);
-  $('#pin-input').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8); });
+  $('#pin-input').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 12); });
   $('#player').addEventListener('error', onVideoError);
   $('#player-error button').addEventListener('click', () => current && play(current));
   boot();
 }
 
-init();
+if (typeof document !== 'undefined') init();

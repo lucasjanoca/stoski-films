@@ -1,0 +1,96 @@
+name: Delivery integration validation
+on:
+  push:
+    branches:
+      - codex/integracao-claude-free-20261214
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: workers/delivery
+      - run: node --check js/admin.js
+      - run: node workers/delivery/stage-production.mjs
+      - run: bash workers/delivery/stage-assets.sh
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Syntax and contract regression
+        run: |
+          find delivery/js -name '*.js' ! -name 'test*' -print0 | xargs -0 -n1 node --check
+          node --test delivery/tests/contract.test.mjs
+          node delivery/js/admin/test-runner.js
+          node delivery/js/admin/test_md5_b64.js
+      - name: Install browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/delivery-browser" --save-exact --ignore-scripts --no-audit --no-fund playwright@1.66.0
+          "$RUNNER_TEMP/delivery-browser/node_modules/.bin/playwright" install --with-deps chromium
+          curl -fLsS --retry 3 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js' -o "$RUNNER_TEMP/supabase.js"
+          echo "NODE_PATH=$RUNNER_TEMP/delivery-browser/node_modules" >> "$GITHUB_ENV"
+          echo "SUPABASE_UMD=$RUNNER_TEMP/supabase.js" >> "$GITHUB_ENV"
+      - name: Browser tests with actual Supabase SDK and mocked APIs
+        env:
+          SHOTS: ${{ runner.temp }}/delivery-ui-shots
+        run: node delivery/tests/run.mjs
+      - name: Upload visual regression screenshots (synthetic fixtures only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stoski-ui-screenshots
+          path: ${{ runner.temp }}/delivery-ui-shots
+          if-no-files-found: ignore
+          retention-days: 3
+  hosted-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify published preview and real ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin=https://stoski-delivery-homolog.lucas-janoca.workers.dev
+          curl -fLsS --retry 2 --max-time 30 "$origin/delivery-demo/?demo=youtube" -o /tmp/preview.html
+          grep -q 'id="youtube-player"' /tmp/preview.html
+          curl -fLsS --max-time 30 "$origin/delivery-demo/js/gallery.js" -o /tmp/gallery.js
+          grep -q 'youtube-nocookie.com/embed/' /tmp/gallery.js
+          curl -fLsS --max-time 30 "$origin/delivery-demo/js/demo/mock-api.js" -o /tmp/demo.js
+          grep -q 'YE7VzlLtp-4' /tmp/demo.js
+          grep -q 'eRsGyueVLvQ' /tmp/demo.js
+          curl -sS -D /tmp/preview-zip.headers -o /dev/null --max-time 30 "$origin/delivery-demo/sample.zip"
+          grep -iE '^HTTP/|^location:' /tmp/preview-zip.headers || true
+          grep -qF 'https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip' /tmp/gallery.js
+          curl -fIL --max-time 45 'https://github.com/lucasjanoca/stoski-films/releases/download/delivery-demo-films-v1/stoski-filmes-demo.zip'
+          echo 'ZIP dos filmes completos publicado; duração e CRC validados pelo workflow Package licensed demo films.'
+          code=$(curl -sS --max-time 30 -o /tmp/denied.json -w '%{http_code}' "$origin/api/delivery/v1/archive")
+          test "$code" = 401
+          echo 'API privada continua bloqueada sem sessão.'
+      - name: Diagnose Supabase gateway using publishable key only
+        shell: bash
+        env:
+          PUBLIC_SUPABASE_KEY: "sb_publishable_jALAHHuvrV5oxj2mugWTCQ_stD_vFyN"
+        run: |
+          base=https://yncspxfsvlqdnodlsosb.supabase.co
+          for route in auth/v1/health 'rest/v1/stoski_delivery_events?select=id&limit=0'; do
+            status=$(curl -sS --max-time 45 -o /tmp/supabase-response -w '%{http_code}' -H "apikey: $PUBLIC_SUPABASE_KEY" "$base/$route") || status=000
+            printf '%s: HTTP %s\n' "$route" "$status"
+            case "$route" in
+              auth/*) test "$status" = 200 ;;
+              rest/*) [[ "$status" = 401 || "$status" = 403 ]] ;;
+            esac
+            python -c 'import json; d=json.load(open("/tmp/supabase-response")); print("Provider code:",d.get("code","none")) if isinstance(d,dict) else print("Response array (no rows requested)")' || true
+          done

@@ -47,7 +47,8 @@ export function toDateInput(value) {
 /** Converte YYYY-MM-DD para ISO no fim do dia em São Paulo (23:59:59, UTC-3). */
 export function endOfDayIso(dateInput) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateInput || '')) return null;
-  return new Date(dateInput + 'T23:59:59-03:00').toISOString();
+  const date = new Date(dateInput + 'T23:59:59-03:00');
+  return Number.isFinite(date.getTime()) && toDateInput(date) === dateInput ? date.toISOString() : null;
 }
 
 export function daysUntil(value, now = Date.now()) {

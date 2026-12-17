@@ -11,7 +11,7 @@
 /* Layout */
 .app{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh;min-height:100dvh}
 .rail{position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:28px;padding:26px 22px;border-right:1px solid var(--line-soft);background:linear-gradient(180deg,#0e0d0c,#090909)}
-.demo-banner~.app .rail{top:33px;height:calc(100dvh - 33px)}
+.demo-banner:not([hidden])~.app .rail{top:33px;height:calc(100dvh - 33px)}
 .rail-brand{display:flex;align-items:center;gap:11px;text-decoration:none}
 .rail-brand span{display:grid;line-height:1}
 .rail-brand strong{font-family:var(--display);font-size:12.5px;letter-spacing:.14em}
@@ -34,7 +34,7 @@
 .topbar-actions{display:flex;gap:10px}
 .alerts{display:grid;gap:10px;margin-bottom:18px}
 .alerts:empty{display:none}
-.view{animation:dl-fade .35s ease}
+.view{animation:none}
 
 /* Avisos */
 .notice{display:flex;align-items:flex-start;gap:12px;margin:0;padding:14px 16px;border-radius:var(--radius-sm);border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:14px;line-height:1.55}
@@ -220,7 +220,7 @@
 @media (max-width:860px){
   .app{grid-template-columns:1fr}
   .rail{position:sticky;top:0;z-index:50;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line-soft);background:rgba(9,9,9,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-  .demo-banner~.app .rail{top:33px;height:auto}
+  .demo-banner:not([hidden])~.app .rail{top:33px;height:auto}
   .rail-brand span{display:none}
   .rail-nav{display:flex;flex:1;overflow-x:auto;gap:2px}
   .rail-nav a{min-height:38px;padding:0 12px;font-size:13.5px;white-space:nowrap}
@@ -255,4 +255,37 @@
   .segmented{width:100%;overflow-x:auto}
   .toasts{right:12px;left:12px;bottom:12px;width:auto}
   .inline-form{flex-direction:column}
+}
+
+/* Mobile: reduzir a barra fixa, tornar a volta ao painel principal visível e evitar cortes. */
+@media(max-width:860px){
+  .rail{gap:10px;padding:11px 16px}
+  .rail-brand{flex:1 1 100%}
+  .rail-brand span{display:grid}
+  .rail-brand small{font-size:9px;letter-spacing:.08em;text-transform:none}
+  .rail-brand img{width:30px;height:30px}
+  .rail-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;flex:1 1 100%;overflow:visible}
+  .rail-nav a{padding:0 8px;justify-content:center;white-space:normal;text-align:center;min-height:40px}
+  .rail-storage:not(:has(.rail-uploads)){display:none}
+  .rail-storage{grid-template-columns:auto minmax(0,1fr) auto}
+  .event-row-main strong,.summary-list dd,.panel-head h2{overflow-wrap:anywhere}
+  .event-row-meta{grid-auto-flow:row;gap:4px}
+  .event-row-meta span,.event-row-main span{white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:560px){
+  .main{padding:22px 14px 70px}
+  .view-heading{font-size:32px}
+  .panel{padding:16px;min-width:0}
+  .summary{padding:16px}
+  .summary-actions{flex-wrap:wrap;width:100%}
+  .summary-actions .btn{white-space:normal}
+  .mini-list li{gap:8px}
+  .mini-list li a strong{overflow-wrap:anywhere}
+  .segmented button{flex:1;padding:0 7px;min-width:0}
+  .event-row{padding:14px}
+  .event-row-exp{grid-auto-flow:row;justify-items:start}
+  .upload-config{grid-template-columns:minmax(0,1fr)}
+  .file-row{min-width:0}
+  .link-main span{overflow-wrap:anywhere}
+  .gate{min-height:calc(100dvh - 16px)}
 }

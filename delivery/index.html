@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; frame-src https://www.youtube-nocookie.com; worker-src 'none'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
   <meta name="theme-color" content="#090909">
@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@400;500;600&family=Playfair+Display:ital,wght@1,500;1,600&display=swap">
   <link rel="stylesheet" href="css/delivery-base.css?v=20261209">
   <link rel="stylesheet" href="css/gallery.css?v=20261217-ux-integrada">
-  <script type="module" src="js/gallery.js?v=20261217"></script>
+  <script type="module" src="js/gallery.js?v=20261217-cinema"></script>
 </head>
 <body class="dl dl-client" data-view="loading">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -46,8 +46,8 @@
       <p class="view-text">Por segurança, esta entrega pede um código. Ele foi enviado separadamente pela Stoski Films.</p>
       <form id="pin-form" class="pin-form" novalidate>
         <label for="pin-input" class="field-label">PIN de acesso</label>
-        <input id="pin-input" name="pin" class="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required aria-describedby="pin-help pin-error">
-        <p id="pin-help" class="field-help">De 4 a 8 números.</p>
+        <input id="pin-input" name="pin" class="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required aria-describedby="pin-help pin-error">
+        <p id="pin-help" class="field-help">De 6 a 12 números.</p>
         <p id="pin-error" class="field-error" role="alert"></p>
         <button class="btn btn-primary btn-block" type="submit">Entrar na sala</button>
       </form>
@@ -65,12 +65,6 @@
     <!-- Galeria -->
     <div id="view-gallery" hidden>
       <section class="marquee" aria-labelledby="event-title">
-        <div class="marquee-media">
-          <img id="event-cover" alt="" decoding="async" fetchpriority="high" hidden>
-          <span class="grain" aria-hidden="true"></span>
-          <span class="bar bar-top" aria-hidden="true"></span>
-          <span class="bar bar-bottom" aria-hidden="true"></span>
-        </div>
         <div class="marquee-copy">
           <p id="event-kicker" class="kicker"></p>
           <h1 id="event-title" class="marquee-title"></h1>
@@ -80,6 +74,7 @@
       <section id="sessao" class="theater" aria-labelledby="now-title">
         <div class="theater-frame">
           <video id="player" controls playsinline preload="none" controlslist="nodownload" aria-label="Filme selecionado"></video>
+          <iframe id="youtube-player" title="Filme de demonstração" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen hidden></iframe>
           <button id="player-start" class="player-start" type="button"></button>
           <div id="player-error" class="player-error" role="alert" hidden>
             <p></p>
@@ -93,12 +88,6 @@
         </div>
       </section>
 
-      <details class="event-details">
-          <summary>Sobre esta entrega</summary>
-          <p id="event-message" class="marquee-message" hidden></p>
-          <dl id="event-slate" class="slate"></dl>
-      </details>
-
       <section class="reels" aria-labelledby="reels-title">
         <header class="section-top">
           <h2 id="reels-title" class="section-title">Seus filmes</h2>
@@ -110,14 +99,20 @@
         <div class="archive-copy">
           <h2 id="archive-title" class="section-title">Download da coleção</h2>
           <p id="archive-text" class="section-note"></p>
-          <ul id="archive-tips" class="archive-tips"></ul>
+          <details id="archive-details" hidden><summary>Informações do download</summary><ul id="archive-tips" class="archive-tips"></ul></details>
         </div>
         <div id="archive-action" class="archive-action"></div>
       </section>
 
+      <details class="event-details">
+        <summary>Sobre esta entrega</summary>
+        <p id="event-message" class="marquee-message" hidden></p>
+        <dl id="event-slate" class="slate"></dl>
+      </details>
+
       <section class="care" aria-labelledby="care-title">
         <h2 id="care-title" class="sr-only">Contato e validade</h2>
-        <p><span id="care-expiry"></span></p>
+        <p id="care-expiry"></p>
         <a id="care-contact" class="text-link" href="https://www.instagram.com/stoski_films/">Falar com a Stoski Films</a>
       </section>
     </div>
