@@ -127,7 +127,7 @@ jobs:
                       assert f'data-open-panel="{target}"' in html, f"Missing overview shortcut: {target}."
                   assert 'class="stats-grid overview-stats"' in html, "Admin overview cards missing."
                   assert 'name="robots" content="noindex,nofollow,noarchive"' in html, "admin.html must be noindex."
-                  assert 'id="google-login"' in html and 'id="login-password"' not in html, "admin.html: login must be Google-only."
+                  assert 'id="google-login"' in html and 'id="login-password"' not in html and 'id="mfa-dialog"' in html, "admin.html: login must be Google plus Authenticator."
                   assert 'YouTube recomendado' in html and 'Não listado' in html, "admin.html: YouTube unlisted workflow missing."
                   assert 'data-preview-path="showreel.video"' in html, "admin.html: video preview action missing."
                   assert 'id="password-dialog"' in html and 'autocomplete="new-password"' in html, "admin.html: secure password recovery dialog missing."
