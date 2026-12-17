@@ -8,6 +8,7 @@
 //   POST /admin/uploads/:id/abort
 // Os bytes nunca passam pelo Worker. Nenhuma URL pré-assinada é persistida.
 
+import { blobMd5Base64 } from './md5.js';
 import { UPLOAD, FEATURES } from './config.js';
 import { contentTypeFor, fingerprint } from './upload-rules.js';
 
@@ -41,10 +42,11 @@ export class PartError extends Error {
   constructor(code, status = 0) { super(code); this.code = code; this.status = status; }
 }
 
-export function xhrPut(url, blob, { onProgress, signal } = {}) {
+export function xhrPut(url, blob, { onProgress, signal, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url, true);
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress?.(e.loaded); };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -210,25 +212,20 @@ export class MultipartUpload extends EventTarget {
     await this._complete();
   }
 
-  async _url(n) {
+  async _url(n, blob) {
     if (this.urls.has(n)) return this.urls.get(n);
-    this._urlPending ||= new Map();
-    // Partes paralelas compartilham o mesmo pedido de lote em andamento.
-    if (this._urlPending.has(n)) {
-      await this._urlPending.get(n).catch(() => {});
-      if (this.urls.has(n)) return this.urls.get(n);
+    // O servidor assina cada parte com o Content-MD5 dela; a URL vale por 5 minutos.
+    const md5 = await blobMd5Base64(blob);
+    const data = await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/parts', { partNumber: n, md5, part_numbers: [n] });
+    let entry = null;
+    if (data?.url) entry = { url: data.url, headers: data.headers || { 'Content-MD5': md5 } };
+    else {
+      const part = (data?.parts || []).find(p => Number(p.part_number ?? p.partNumber) === n);
+      if (part) entry = { url: part.url, headers: part.headers || {} };
     }
-    const wanted = [];
-    for (let k = n; k <= this.partCount && wanted.length < UPLOAD.urlBatch; k++) {
-      if (!this.done.has(k) && !this.urls.has(k) && !this._urlPending.has(k) && (k === n || !this.inflight.has(k))) wanted.push(k);
-    }
-    const request = this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/parts', { part_numbers: wanted })
-      .then(data => { for (const part of data.parts || []) this.urls.set(Number(part.part_number), part.url); })
-      .finally(() => { for (const k of wanted) this._urlPending.delete(k); });
-    for (const k of wanted) this._urlPending.set(k, request);
-    await request;
-    if (!this.urls.has(n)) throw Object.assign(new Error('missing_part_url'), { code: 'missing_part_url' });
-    return this.urls.get(n);
+    if (!entry?.url) throw Object.assign(new Error('missing_part_url'), { code: 'missing_part_url' });
+    this.urls.set(n, entry);
+    return entry;
   }
 
   async _uploadPart(n) {
@@ -240,8 +237,9 @@ export class MultipartUpload extends EventTarget {
       const controller = new AbortController();
       this.inflight.set(n, { loaded: 0, controller });
       try {
-        const url = await this._url(n);
+        const { url, headers } = await this._url(n, blob);
         const { etag } = await this.putPart(url, blob, {
+          headers,
           signal: controller.signal,
           onProgress: loaded => { const entry = this.inflight.get(n); if (entry) { entry.loaded = loaded; this._throttledEmit(); } }
         });

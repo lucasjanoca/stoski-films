@@ -261,3 +261,20 @@
 /* Dentro do painel administrativo (iframe) */
 .dl-embed .rail-brand,
 .dl-embed .rail-foot .text-link{display:none}
+
+/* Campos ainda não gravados pelo servidor ficam ocultos */
+[data-unsupported][hidden]{display:none!important}
+
+/* Atalhos de validade: centralizados, maiores e com preenchimento em onda ao selecionar */
+.expiry-shortcuts{align-content:center;justify-items:center;text-align:center;gap:12px}
+.expiry-label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.expiry-shortcuts .chips{justify-content:center;gap:10px}
+.expiry-shortcuts .chip{position:relative;overflow:hidden;isolation:isolate;min-height:46px;padding:0 22px;font-size:15px;font-weight:500;color:var(--ivory-2);border-color:rgba(199,166,107,.35)}
+.expiry-shortcuts .chip span{position:relative;z-index:1}
+.expiry-shortcuts .chip::after{content:"";position:absolute;left:50%;width:240px;height:240px;top:calc(100% + 70px);border-radius:42%;background:var(--gold-glow);transform:translateX(-50%) rotate(0deg);transition:top 1.3s cubic-bezier(.3,.6,.3,1);animation:chipWave 5s linear infinite;z-index:0;pointer-events:none}
+.expiry-shortcuts .chip.is-selected{border-color:var(--gold);color:var(--gold-light)}
+.expiry-shortcuts .chip.is-selected::after{top:-70px}
+.expiry-shortcuts .chip:hover{background:var(--gold-glow);border-color:var(--gold)}
+.expiry-shortcuts .chip.is-selected:hover{background:transparent}
+@keyframes chipWave{to{transform:translateX(-50%) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.expiry-shortcuts .chip::after{animation:none;transition:none}}

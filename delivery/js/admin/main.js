@@ -344,6 +344,14 @@ function renderEventList() {
 
 /* ======================= Entrega: criar/editar ======================= */
 
+function selectExpiryChip(days) {
+  $$('#ev-expiry-chips .chip').forEach(chip => {
+    const on = Number(chip.dataset.days) === days;
+    chip.classList.toggle('is-selected', on);
+    chip.setAttribute('aria-pressed', String(on));
+  });
+}
+
 function openEventDialog(ev = null) {
   state.editing = ev;
   const form = $('#event-form');
@@ -365,6 +373,7 @@ function openEventDialog(ev = null) {
   } else {
     form.expires_at.value = toDateInput(new Date(Date.now() + 90 * 86400000).toISOString());
   }
+  selectExpiryChip(ev ? null : 90);
   $('#event-dialog').showModal();
   form.client_name.focus();
 }
@@ -398,9 +407,15 @@ async function submitEvent(e) {
         const before = key === 'event_date' ? (state.editing[key] ? String(state.editing[key]).slice(0, 10) : null) : (state.editing[key] ?? null);
         if (key === 'expires_at' ? toDateInput(before) !== data.expires_at : before !== value) changes[key] = value;
       }
-      saved = Object.keys(changes).length ? await api.patch('/admin/events/' + encodeURIComponent(state.editing.id), changes) : state.editing;
+      const supported = Object.fromEntries(Object.entries(changes).filter(([key]) => key === 'title' || key === 'expires_at'));
+      if (Object.keys(changes).length && !Object.keys(supported).length) throw Object.assign(new Error('unsupported'), { code: 'unsupported', message: 'Nesta versão só é possível alterar o título e a validade da entrega.' });
+      saved = Object.keys(supported).length ? { ...state.editing, ...await api.patch('/admin/events/' + encodeURIComponent(state.editing.id), supported) } : state.editing;
     } else {
       saved = await api.post('/admin/events', body);
+      if (saved?.id && toDateInput(saved.expires_at) !== data.expires_at) {
+        try { saved = { ...saved, ...await api.patch('/admin/events/' + encodeURIComponent(saved.id), { expires_at: expires }) }; }
+        catch (_) { toast('Entrega criada, mas a validade escolhida não foi aplicada. Ajuste em “Prorrogar”.', 'error'); }
+      }
     }
     upsertEvent(saved);
     $('#event-dialog').close();
@@ -874,11 +889,12 @@ async function submitLink(e) {
   const expires = endOfDayIso(form.expires_at.value);
   const pin = form.pin.value.trim();
   const errors = {};
-  if (form.require_pin.checked && pin && !/^\d{4,8}$/.test(pin)) errors.pin = 'O PIN deve ter de 4 a 8 números.';
+  if (form.require_pin.checked && pin && !/^\d{6,12}$/.test(pin)) errors.pin = 'O PIN deve ter de 6 a 12 números.';
   if (showFieldErrors(form, errors)) return;
   if (!expires || parseDate(expires) < Date.now()) { $('#link-form-error').textContent = 'Escolha uma validade futura.'; return; }
   const body = { label: form.label.value.trim() || null, expires_at: expires, require_pin: form.require_pin.checked };
-  if (form.require_pin.checked && pin) body.pin = pin;
+  const finalPin = form.require_pin.checked ? (pin || String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0')) : '';
+  if (finalPin) body.pin = finalPin;
   const button = $('#link-submit');
   button.disabled = true; button.dataset.loading = 'true';
   try {
@@ -890,7 +906,7 @@ async function submitLink(e) {
     state.links.set(String(ev.id), [stored, ...list]);
     upsertEvent({ ...ev, active_links: (Number(ev.active_links) || 0) + 1 });
     $('#link-dialog').close();
-    showLinkResult(ev, url, link.pin || (body.require_pin ? pin : ''));
+    showLinkResult(ev, url, link.pin || finalPin);
     const box = document.querySelector('#view-event:not([hidden]) .links-box');
     if (box) renderLinks(ev, box);
   } catch (error) {
@@ -970,8 +986,11 @@ function bindStatic() {
   $('#ln-require-pin').addEventListener('change', e => { $('#ln-pin-field').hidden = !e.target.checked; });
   $('#ev-expiry-chips').addEventListener('click', e => {
     const days = Number(e.target.closest('[data-days]')?.dataset.days);
-    if (days) $('#ev-expires').value = toDateInput(new Date(Date.now() + days * 86400000).toISOString());
+    if (!days) return;
+    $('#ev-expires').value = toDateInput(new Date(Date.now() + days * 86400000).toISOString());
+    selectExpiryChip(days);
   });
+  $('#ev-expires').addEventListener('input', () => selectExpiryChip(null));
   $$('[data-close]').forEach(btn => btn.addEventListener('click', () => btn.closest('dialog').close()));
   $$('[data-copy]').forEach(btn => btn.addEventListener('click', async () => {
     const input = $('#' + btn.dataset.copy);

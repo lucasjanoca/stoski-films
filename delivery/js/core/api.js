@@ -3,6 +3,8 @@
 // Nunca guarda tokens: a área do cliente usa cookie HttpOnly emitido pelo backend
 // e a área administrativa recebe o JWT do Supabase a cada chamada (getToken).
 
+import { toServer, fromServer, errorCode } from './contract.js';
+
 export const API_BASE = '/api/delivery/v1';
 
 export class ApiError extends Error {
@@ -39,6 +41,8 @@ function statusFallbackCode(status) {
 export function createApi({ getToken, onUnauthorized, transport } = {}) {
   async function request(method, path, { body, signal, timeout = DEFAULT_TIMEOUT, retried = false } = {}) {
     if (transport) return transport(method, path, body);
+    const originalPath = path;
+    ({ path, body } = toServer(method, path, body));
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeout);
@@ -81,19 +85,19 @@ export function createApi({ getToken, onUnauthorized, transport } = {}) {
     if (!response.ok) {
       const err = payload?.error || {};
       const apiError = new ApiError(
-        err.code || statusFallbackCode(response.status),
+        errorCode(response.status, err.code) || statusFallbackCode(response.status),
         err.message || '',
         response.status,
         err.details || null
       );
       if (response.status === 401 && onUnauthorized && !retried) {
         const again = await onUnauthorized(apiError);
-        if (again) return request(method, path, { body, signal, timeout, retried: true });
+        if (again) return request(method, originalPath, { body, signal, timeout, retried: true });
       }
       throw apiError;
     }
 
-    if (payload && Object.prototype.hasOwnProperty.call(payload, 'data')) return payload.data;
+    if (payload && Object.prototype.hasOwnProperty.call(payload, 'data')) return fromServer(method, originalPath, payload.data);
     if (response.status === 204) return null;
     throw new ApiError('invalid_response', 'Resposta inesperada do servidor.', response.status);
   }

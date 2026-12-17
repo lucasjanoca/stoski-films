@@ -14,9 +14,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@400;500;600&family=Playfair+Display:ital,wght@1,500&display=swap">
   <link rel="stylesheet" href="css/delivery-base.css?v=20261209">
-  <link rel="stylesheet" href="css/admin.css?v=20261217-painel">
+  <link rel="stylesheet" href="css/admin.css?v=20261217-contrato">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
-  <script type="module" src="js/admin/main.js?v=20261217-painel"></script>
+  <script type="module" src="js/admin/main.js?v=20261217-contrato"></script>
 </head>
 <body class="dl dl-admin" data-gate="checking">
   <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -91,12 +91,12 @@
         <div class="field span-2"><label for="ev-client">Nome do cliente</label><input id="ev-client" name="client_name" required maxlength="120" placeholder="Marina & Rafael"><p class="field-error" data-error-for="client_name"></p></div>
         <div class="field span-2"><label for="ev-title">Título da entrega</label><input id="ev-title" name="title" required maxlength="120" placeholder="Casamento na Fazenda Santa Clara"><p class="field-error" data-error-for="title"></p></div>
         <div class="field"><label for="ev-email">E-mail do cliente</label><input id="ev-email" name="client_email" type="email" maxlength="160" autocomplete="off"><p class="field-error" data-error-for="client_email"></p></div>
-        <div class="field"><label for="ev-phone">WhatsApp do cliente</label><input id="ev-phone" name="client_phone" type="tel" maxlength="30" inputmode="tel" autocomplete="off"></div>
-        <div class="field"><label for="ev-date">Data do evento</label><input id="ev-date" name="event_date" type="date"></div>
-        <div class="field"><label for="ev-location">Local</label><input id="ev-location" name="location" maxlength="120"></div>
-        <div class="field span-2"><label for="ev-message">Mensagem de boas-vindas</label><textarea id="ev-message" name="message" maxlength="600" placeholder="Foi uma honra contar a história de vocês…"></textarea><p class="field-help">Aparece na capa da sala privada.</p></div>
+        <div hidden data-unsupported class="field"><label for="ev-phone">WhatsApp do cliente</label><input id="ev-phone" name="client_phone" type="tel" maxlength="30" inputmode="tel" autocomplete="off"></div>
+        <div hidden data-unsupported class="field"><label for="ev-date">Data do evento</label><input id="ev-date" name="event_date" type="date"></div>
+        <div hidden data-unsupported class="field"><label for="ev-location">Local</label><input id="ev-location" name="location" maxlength="120"></div>
+        <div hidden data-unsupported class="field span-2"><label for="ev-message">Mensagem de boas-vindas</label><textarea id="ev-message" name="message" maxlength="600" placeholder="Foi uma honra contar a história de vocês…"></textarea><p class="field-help">Aparece na capa da sala privada.</p></div>
         <div class="field"><label for="ev-expires">Acesso disponível até</label><input id="ev-expires" name="expires_at" type="date" required><p class="field-error" data-error-for="expires_at"></p></div>
-        <div class="field"><label>Atalhos de validade</label><div class="chips" id="ev-expiry-chips"><button type="button" class="chip" data-days="30">30 dias</button><button type="button" class="chip" data-days="60">60 dias</button><button type="button" class="chip" data-days="90">90 dias</button></div></div>
+        <div class="field expiry-shortcuts"><span class="expiry-label" id="ev-expiry-label">Atalhos de validade</span><div class="chips" id="ev-expiry-chips" role="group" aria-labelledby="ev-expiry-label"><button type="button" class="chip" data-days="30" aria-pressed="false"><span>30 dias</span></button><button type="button" class="chip" data-days="60" aria-pressed="false"><span>60 dias</span></button><button type="button" class="chip" data-days="90" aria-pressed="false"><span>90 dias</span></button></div></div>
       </div>
       <p class="field-error" id="event-form-error" role="alert"></p>
       <div class="dialog-actions">
@@ -114,7 +114,7 @@
       <div class="field"><label for="ln-label">Para quem é este link</label><input id="ln-label" name="label" maxlength="80" placeholder="Noivos, mãe da noiva…"></div>
       <div class="field"><label for="ln-expires">Válido até</label><input id="ln-expires" name="expires_at" type="date" required><p class="field-help" id="ln-expires-help"></p></div>
       <label class="check"><input type="checkbox" id="ln-require-pin" name="require_pin" checked> Exigir PIN de acesso (recomendado)</label>
-      <div class="field" id="ln-pin-field"><label for="ln-pin">PIN (opcional)</label><input id="ln-pin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" placeholder="Deixe vazio para gerar automaticamente"><p class="field-error" data-error-for="pin"></p></div>
+      <div class="field" id="ln-pin-field"><label for="ln-pin">PIN (opcional)</label><input id="ln-pin" name="pin" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" placeholder="6 a 12 números · vazio gera automático"><p class="field-error" data-error-for="pin"></p></div>
       <p class="field-error" id="link-form-error" role="alert"></p>
       <div class="dialog-actions">
         <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
