@@ -1144,3 +1144,19 @@ html,body{max-width:100%;overflow-x:clip}
   #auth-screen .auth-card{padding:44px 22px 28px}
   .auth-frame i{width:14px;height:14px}
 }
+@media (min-width:900px){
+  #auth-screen .auth-card{width:min(100%,600px);padding:68px 64px 44px}
+  #auth-screen .auth-brand{margin-bottom:38px}
+  #auth-screen .auth-brand img{width:300px}
+  #auth-screen .eyebrow{font-size:13px;margin-bottom:16px}
+  #auth-screen .auth-card h1{font-size:50px;margin-bottom:16px}
+  #auth-screen .auth-note{font-size:17px;max-width:36ch;margin-bottom:40px}
+  .google-btn{min-height:64px;font-size:18px;border-radius:16px;gap:14px}
+  .google-g{width:24px;height:24px}
+  .auth-foot{font-size:13px;margin-top:34px;padding-top:26px}
+  .auth-frame i{width:24px;height:24px}
+  .auth-frame i:nth-child(1),.auth-frame i:nth-child(2){top:20px}
+  .auth-frame i:nth-child(3),.auth-frame i:nth-child(4){bottom:20px}
+  .auth-frame i:nth-child(1),.auth-frame i:nth-child(3){left:20px}
+  .auth-frame i:nth-child(2),.auth-frame i:nth-child(4){right:20px}
+}
