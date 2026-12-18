@@ -41,8 +41,8 @@ sites). Eles podem estar em servidores fora do Brasil, com as garantias prevista
 ## Por quanto tempo
 
 - Contas de administrador: enquanto a pessoa tiver acesso ao painel.
-- Entregas de vídeo: até o fim da validade combinada com o cliente e, depois disso, por no
-  máximo [90] dias, quando os arquivos são apagados.
+- Entregas de vídeo: até o fim da validade combinada com o cliente (90 dias por padrão).
+  Quando a validade termina, os arquivos são apagados automaticamente.
 - Registros de segurança: pelo prazo necessário para segurança e obrigações legais.
 
 ## Seus direitos (LGPD)
