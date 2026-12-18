@@ -306,7 +306,7 @@ function renderGallery() {
   renderExpiry();
   renderReels();
   renderArchive(archive);
-  if (gallery.contact) $('#care-contact').href = gallery.contact;
+  setContact(gallery.contact);
 
   const first = films.find(f => f.web?.available) || films[0];
   if (first) selectFilm(first, { autoplay: false });
@@ -475,16 +475,32 @@ function isSmallTouchDevice() {
   return matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 900px)').matches;
 }
 
+// Contato da sala: só aceita endereço https (evita javascript: vindo do servidor)
+// e abre em nova aba, sem levar a URL privada como referência.
+function setContact(href) {
+  const link = $('#care-contact');
+  let url = CONTACT.href;
+  try {
+    const parsed = new URL(String(href || ''), location.href);
+    if (href && parsed.protocol === 'https:') url = parsed.href;
+  } catch { /* mantém o Instagram oficial */ }
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+}
+
 function renderArchive(archive) {
   const section = $('#archive');
   const text = $('#archive-text');
   const tips = $('#archive-tips');
   const action = $('#archive-action');
   clear(tips); clear(action);
-  section.hidden = gallery.films.length < 2 && !archive.enabled;
+  // Sala de cinema com poucos textos: sem ZIP disponível, a seção some
+  // (cada filme continua com o próprio botão de download original).
+  section.hidden = !archive.enabled;
   if (!archive.enabled) {
     section.dataset.enabled = 'false';
-    text.textContent = 'O download coletivo não está disponível para esta entrega no momento. Você pode baixar cada filme individualmente acima, sem perder qualidade.';
+    text.textContent = '';
     return;
   }
   section.dataset.enabled = 'true';

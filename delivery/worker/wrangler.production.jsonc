@@ -1,0 +1,23 @@
+// Configuração de referência do Worker de entregas (produção) — conferida na API da
+// Cloudflare em 17/12/2026, versão ativa c31eea47. NÃO contém secrets nem é lida
+// automaticamente: copie para o pacote de implantação real antes de qualquer deploy.
+// Secrets existentes (nunca versionar valores): PIN_PEPPER, R2_ACCESS_KEY_ID,
+// R2_SECRET_ACCESS_KEY, SUPABASE_SERVICE_KEY.
+{
+  "name": "stoski-films-delivery",
+  "main": "production.js",
+  "compatibility_date": "2026-12-09",
+  // Obrigatória: sem ela as chamadas ao Supabase (fetch com redirect: "error") falham com 503.
+  "compatibility_flags": ["fetch_redirect_error"],
+  "routes": [{ "pattern": "stoski-films.infotech-io.com.br/api/delivery/v1/*", "zone_name": "infotech-io.com.br" }],
+  "triggers": { "crons": ["17 * * * *"] },
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "stoski-films-privado" }],
+  "vars": {
+    "R2_BUCKET_NAME": "stoski-films-privado",
+    "R2_ACCOUNT_ID": "<id da conta Cloudflare — preencher no pacote de implantação>",
+    "SUPABASE_URL": "https://yncspxfsvlqdnodlsosb.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "<chave publicável já configurada no Worker>"
+  },
+  "assets": { "binding": "ASSETS" },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": true, "persist": true } }
+}

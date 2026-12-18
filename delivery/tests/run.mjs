@@ -217,7 +217,9 @@ async function clientTests() {
     await page.click('#message-actions button');
     await page.waitForSelector('#view-gallery:not([hidden])');
     eq(await page.locator('#archive-action a').count(), 0, 'ZIP indisponível não mostra botão');
-    assert((await page.textContent('#archive-text')).includes('não está disponível'), 'texto de ZIP indisponível');
+    assert(await page.locator('#archive').isHidden(), 'sem ZIP, a seção de coleção fica oculta');
+    eq(await page.getAttribute('#care-contact', 'target'), '_blank', 'contato abre em nova aba');
+    assert((await page.getAttribute('#care-contact', 'href')).startsWith('https://'), 'contato só com https');
     await close(page);
   });
 

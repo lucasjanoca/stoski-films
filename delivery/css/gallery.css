@@ -233,3 +233,11 @@
   .archive{padding:16px}
   .slate div{min-width:0}
 }
+
+/* Sala de Cinema: dicas do ZIP recolhidas (poucos textos) */
+.archive-more{margin-top:4px}
+.archive-more>summary{cursor:pointer;width:max-content;font-size:14px;color:var(--gold-light);list-style:none}
+.archive-more>summary::-webkit-details-marker{display:none}
+.archive-more>summary:before{content:"+ "}
+.archive-more[open]>summary:before{content:"− "}
+.archive-more>summary:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
