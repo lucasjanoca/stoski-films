@@ -17,15 +17,14 @@ Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Configuração do Worker versionada sem secrets em `delivery/worker/wrangler.production.jsonc`.
 - [x] Código-fonte do Worker (versão c31eea47) guardado fora do repositório público, no Google Drive do Lucas. O repositório é público, então o código do backend não fica nele.
 
-## Depende do Henrique
+## Segurança e OAuth — 18/12/2026
 
-- [ ] Entrar no `/admin.html` com Google e cadastrar o próprio Authenticator (o painel mostra o QR Code no primeiro acesso). Ninguém cadastra por ele.
-
-## Depende do Lucas
-
-- [ ] Depois que o Henrique tiver o Authenticator: ligar `enforce_mfa` em `private.stoski_security`, para que a edição do site também exija o código.
-- [ ] Política de Privacidade: preencher `docs/politica-de-privacidade-infotech.md`, publicar no site da InfoTech e cadastrar o link no app OAuth para sair do modo Teste.
-- [ ] Proteção contra senhas vazadas no Supabase (vale para todos os projetos do InfoTech Identity).
+- [x] Henrique e Lucas: contas ativas, proprietários, e-mail confirmado, TOTP verificado e sessão AAL2.
+- [x] Painel publica via RPC `stoski_publish` com revisão esperada (commit `fa57527`); deploy e quality check aprovados; versão nova conferida no site.
+- [x] MFA obrigatório habilitado em `private.stoski_security` após o deploy. Testes SQL com claims simulados para ambos os proprietários: AAL1 rejeitado, AAL2 autorizado, revisão incorreta retorna conflito sem mudar o conteúdo; UPDATE direto indisponível. Painel carregado normalmente após habilitação.
+- [x] Política de Privacidade publicada e acessível: https://infotech-io.com.br/privacidade/ (site institucional; inclui InfoTech Identity e Stoski Films).
+- [ ] Google OAuth: conferir Branding e status de publicação no Google Auth Platform, registrar a URL da política e publicar em produção, mantendo somente o escopo de identidade necessário. Console retornou HTTP 403 no navegador de trabalho; alteração não realizada.
+- [ ] Proteção nativa contra senhas vazadas: permanece indisponível no plano Free; Lucas optou por manter o Free e reforçar o MFA. Não atualizar o plano nem alterar configurações globais de autenticação de outros sistemas.
 
 ## Homologação isolada — 18/12/2026
 
