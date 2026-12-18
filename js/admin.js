@@ -1158,10 +1158,7 @@
     showStatus('Salvando e publicando alterações…', 'info', 0);
 
     const { data, error } = await client
-      .from('stoski_site_config')
-      .update({ data: publishing })
-      .eq('id', 1)
-      .select('data,revision,updated_at')
+      .rpc('stoski_publish', { expected_revision: revision, content: publishing })
       .single();
 
     saveBtn.textContent = 'Salvar e publicar';
