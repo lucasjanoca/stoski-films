@@ -39,3 +39,11 @@ física pelo cron.
 - Chamadas ao vivo à API de produção: o acesso de rede deste ambiente bloqueia o domínio.
 - Envio de 50 GB e retomada após queda no meio de um arquivo grande.
 - Homologação isolada: o Worker de homologação ainda usa o banco de produção.
+
+## 18/12/2026 — regressão pontual de upload grande (local, API simulada)
+
+**2/2 aprovados** com Node.js 24 usando `node --test delivery/tests/large-upload.mjs`.
+
+- Limite exato de 50 GB decimais: 49,9 GB e 50 GB aceitos; 50 GB + 1 byte rejeitado. Reserva adicional de 1 byte que excede a cota também rejeitada.
+- Arquivo esparso com tamanho lógico de 49.900.000.000 bytes; partes de 64 MiB conforme exemplo do contrato. Inicialização e retomada a partir das partes informadas pelo servidor simulado; envio apenas das partes faltantes, renovação de URL expirada, MD5 comparado ao Node para as partes lidas, ordenação das 744 partes na conclusão e remoção do registro local.
+- O teste não transfere os 49,9 GB ao R2 e não confirma desempenho, CORS, persistência real nem comportamento do Worker com arquivo grande. O teste ponta a ponta real de 50 GB permanece pendente.
