@@ -1,6 +1,6 @@
 # Stoski Films — checklist de liberação
 
-Atualizado em 17/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
+Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
 
 ## Pronto
 
@@ -12,18 +12,30 @@ Atualizado em 17/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Limites: 500 GB no total e 50 GB por arquivo.
 - [x] Retenção: cada entrega vale 90 dias por padrão (dá para prorrogar +30/+60/+90) e o cron do Worker apaga os filmes do R2 automaticamente quando a validade termina (funções `stoski_delivery_claim_expired` e `stoski_delivery_cleanup_files`, conferidas em 17/12/2026).
 - [x] Teste real ponta a ponta em produção (ver `TEST_RESULTS.md`).
-- [x] 28/28 testes automatizados.
+- [x] 28/28 testes automatizados (API simulada; não equivalem a um teste de arquivo de 50 GB).
+- [x] Versão candidata publicada na `main` (referência `d6577cc`); deploy e verificação de qualidade concluídos.
 - [x] Configuração do Worker versionada sem secrets em `delivery/worker/wrangler.production.jsonc`.
+- [x] Código-fonte do Worker (versão c31eea47) guardado fora do repositório público, no Google Drive do Lucas. O repositório é público, então o código do backend não fica nele.
+
+## Depende do Henrique
+
+- [ ] Entrar no `/admin.html` com Google e cadastrar o próprio Authenticator (o painel mostra o QR Code no primeiro acesso). Ninguém cadastra por ele.
 
 ## Depende do Lucas
 
-- [ ] Aprovar e mesclar o PR desta versão (publica o site).
-- [ ] Henrique entra no `/admin.html` com Google e cadastra o próprio Authenticator (o painel mostra o QR Code no primeiro acesso). Ninguém cadastra por ele.
 - [ ] Depois que o Henrique tiver o Authenticator: ligar `enforce_mfa` em `private.stoski_security`, para que a edição do site também exija o código.
 - [ ] Política de Privacidade: preencher `docs/politica-de-privacidade-infotech.md`, publicar no site da InfoTech e cadastrar o link no app OAuth para sair do modo Teste.
 - [ ] Proteção contra senhas vazadas no Supabase (vale para todos os projetos do InfoTech Identity).
+- [ ] Teste real de upload próximo de 50 GB e retomada após interrupção em múltiplas partes, em ambiente apropriado e sem dados reais.
+
+## Bloqueio de infraestrutura (homologação isolada)
+
 - [ ] Homologação separada: apontar o Worker `stoski-delivery-homolog` para o projeto Supabase "Stoski Delivery Homolog" e adicionar `fetch_redirect_error`. A Cloudflare recusa a mudança só de configuração porque a última versão desse Worker não está implantada; é preciso publicar uma versão nova dele, com a chave secreta do projeto de homologação.
-- [x] Código-fonte do Worker (versão c31eea47) guardado fora do repositório público, no Google Drive do Lucas. O repositório é público, então o código do backend não fica nele.
+
+## Limitação operacional conhecida
+
+- O ZIP de coleção só é elegível para até 1 MiB e 20 originais no Worker atual. Para filmes grandes, usar o download individual. A interface não exibe a opção ZIP quando a API sinaliza indisponibilidade.
+- O teste real confirma o fluxo completo com arquivo pequeno, não o envio de 50 GB ou sua retomada após interrupção.
 
 ## Antes de qualquer deploy do Worker
 
