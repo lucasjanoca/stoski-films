@@ -28,7 +28,9 @@ Motivo: o backend usa `fetch(..., { redirect: "error" })` nas chamadas ao Supaba
 
 ## Homologação
 
-`stoski-delivery-homolog` tem bucket separado mas aponta para o mesmo banco InfoTech Identity da produção. Não executar gravação de teste nele até que dados de homologação estejam isolados. Não promover automaticamente uma versão candidata desconhecida. Em 17/12/2026, a API da Cloudflare recusou o patch da flag porque a última versão do Worker não está implantada. A revisão das versões é necessária antes de aplicar a configuração de compatibilidade nesse ambiente.
+Em 18/12/2026, foi publicada uma nova versão do Worker de homologação com o código já existente, a URL e a chave publicável do projeto Supabase exclusivo de homologação, bucket separado e `fetch_redirect_error`. As credenciais R2 foram criadas com leitura/escrita somente no bucket de homologação e instaladas como secrets. A versão ativa foi verificada (`41507f93`); a versão de produção permaneceu `c31eea47`.
+
+A homologação está isolada pela configuração, mas ainda não está operacional para gravações: falta instalar e validar a chave de serviço do Supabase exclusivo. Não reutilizar a chave de produção nem promover a versão anterior que apontava para produção. Não executar upload real antes dessa validação.
 
 ## Referências
 
