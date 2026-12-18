@@ -26,11 +26,14 @@ Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [ ] Depois que o Henrique tiver o Authenticator: ligar `enforce_mfa` em `private.stoski_security`, para que a edição do site também exija o código.
 - [ ] Política de Privacidade: preencher `docs/politica-de-privacidade-infotech.md`, publicar no site da InfoTech e cadastrar o link no app OAuth para sair do modo Teste.
 - [ ] Proteção contra senhas vazadas no Supabase (vale para todos os projetos do InfoTech Identity).
-- [ ] Teste real de upload próximo de 50 GB e retomada após interrupção em múltiplas partes, em ambiente apropriado e sem dados reais.
 
-## Bloqueio de infraestrutura (homologação isolada)
+## Homologação isolada — 18/12/2026
 
-- [ ] Homologação separada: apontar o Worker `stoski-delivery-homolog` para o projeto Supabase "Stoski Delivery Homolog" e adicionar `fetch_redirect_error`. A Cloudflare recusa a mudança só de configuração porque a última versão desse Worker não está implantada; é preciso publicar uma versão nova dele, com a chave secreta do projeto de homologação.
+- [x] Worker de homologação aponta para o projeto Supabase e o bucket R2 exclusivos de homologação; `fetch_redirect_error` ativo. A versão de produção não foi alterada.
+- [x] Credenciais R2 de leitura e escrita vinculadas apenas ao bucket de homologação.
+- [x] Regressão local de 49,9 GB (arquivo esparso, API simulada): 2/2 testes, incluindo retomada e limite decimal de 50 GB.
+- [ ] Configurar e validar a chave de serviço exclusiva do Supabase de homologação. A versão ativa não contém essa chave; não reutilizar a credencial da produção nem a versão antiga de origem incerta.
+- [ ] Teste real de upload próximo de 50 GB e retomada após interrupção, exclusivamente em homologação com credenciais validadas e dados sintéticos.
 
 ## Limitação operacional conhecida
 
