@@ -223,6 +223,75 @@ async function clientTests() {
     await close(page);
   });
 
+  // Backend disables its small server ZIP; a capable browser can stream the real originals.
+  const localZipFixture = (complete = true) => ({
+    event: { id:'event-local', title:'Coleção ZIP64', expiresAt:future(14) },
+    films: [{id:'film-a',title:'Filme'}],
+    files: [
+      {id:'local-a',filmId:'film-a',kind:'original',name:'A.mp4',bytes:3,mime:'video/mp4'},
+      {id:'local-b',filmId:'film-a',kind:'original',name:'B.mp4',bytes:4,mime:'video/mp4'}
+    ],
+    archive: {enabled:false,size_bytes:complete?7:8,file_count:2}
+  });
+  await test('ZIP64 local salva todos os originais, inclusive dois do mesmo filme, sem endpoint /archive', async () => {
+    const page = await newPage();
+    await page.addInitScript(() => {
+      window.__zipTest={chunks:[],closed:false,aborted:false};
+      window.showSaveFilePicker=async()=>({createWritable:async()=>({
+        write:async chunk=>window.__zipTest.chunks.push([...chunk]),
+        close:async()=>{window.__zipTest.closed=true;},
+        abort:async()=>{window.__zipTest.aborted=true;}
+      })});
+    });
+    const log=await clientApi(page,{
+      'GET /session':()=>ok({status:'active'}),
+      'GET /gallery':()=>ok(localZipFixture()),
+      'GET /files/local-a/download':()=>({status:200,contentType:'video/mp4',body:'abc'}),
+      'GET /files/local-b/download':()=>({status:200,contentType:'video/mp4',body:'defg'})
+    });
+    await page.goto(BASE+'/delivery/');
+    await page.waitForSelector('#local-zip-download');
+    await page.click('#local-zip-download');
+    await page.waitForFunction(()=>window.__zipTest.closed);
+    const result=await page.evaluate(()=>window.__zipTest);
+    assert(!result.aborted,'arquivo válido não abortado');
+    eq(result.chunks[0].slice(0,4).join(','),'80,75,3,4','assinatura do ZIP');
+    eq(result.chunks.at(-1).slice(0,4).join(','),'80,75,5,6','fim do ZIP');
+    assert(log.some(x=>x.key==='GET /files/local-a/download')&&log.some(x=>x.key==='GET /files/local-b/download'),'todos originais solicitados');
+    assert(!log.some(x=>x.key==='GET /archive'),'não solicita ZIP limitado do servidor');
+    await noOverflow(page);
+    await close(page);
+  });
+  await test('ZIP64 local aborta o arquivo quando um original é revogado durante a coleção', async () => {
+    const page=await newPage();
+    await page.addInitScript(()=>{
+      window.__zipTest={closed:false,aborted:false};
+      window.showSaveFilePicker=async()=>({createWritable:async()=>({
+        write:async()=>{},close:async()=>{window.__zipTest.closed=true;},abort:async()=>{window.__zipTest.aborted=true;}
+      })});
+    });
+    await clientApi(page,{'GET /session':()=>ok({status:'active'}),'GET /gallery':()=>ok(localZipFixture()),
+      'GET /files/local-a/download':()=>({status:200,contentType:'video/mp4',body:'abc'}),
+      'GET /files/local-b/download':()=>fail(401,'SESSION_INVALID')});
+    await page.goto(BASE+'/delivery/');
+    await page.click('#local-zip-download');
+    await page.waitForFunction(()=>window.__zipTest.aborted);
+    assert(!(await page.evaluate(()=>window.__zipTest.closed)),'ZIP incompleto não publicado');
+    assert((await page.textContent('#archive-action')).includes('Não foi possível salvar o ZIP completo'),'feedback de falha');
+    await close(page);
+  });
+  await test('ZIP64 local só aparece com lista completa e navegador compatível', async () => {
+    for (const supported of [true,false]) {
+      const page=await newPage();
+      await page.addInitScript(s=>{window.showSaveFilePicker=s?async()=>{}:undefined;},supported);
+      await clientApi(page,{'GET /session':()=>ok({status:'active'}),'GET /gallery':()=>ok(localZipFixture(!supported))});
+      await page.goto(BASE+'/delivery/');
+      await page.waitForSelector('#view-gallery:not([hidden])');
+      assert(await page.locator('#archive').isHidden(),'ZIP não deve aparecer sem lista completa ou navegador compatível');
+      await close(page);
+    }
+  });
+
   await test('celular: sem rolagem horizontal, aviso para arquivo grande e prazo próximo', async () => {
     const page = await newPage({ ...require('playwright').devices['iPhone 13'], deviceScaleFactor: 1 });
     await clientApi(page, { 'GET /session': () => ok({ status: 'active' }), 'GET /gallery': () => ok(galleryFixture({ expiresDays: 4 })) });
@@ -358,6 +427,19 @@ async function adminTests() {
     assert((await page.textContent('#alerts')).includes('85%'), 'alerta de 85%');
     assert((await page.textContent('#view-overview')).includes('Família A'), 'lista de expirando');
     await shot(page, 'admin-visao-geral');
+    await close(page);
+  });
+
+  await test('visão geral usa contagens reais do armazenamento, sem depender de campos por entrega', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    db.storage = {...db.storage, fileCount: 7, activeLinks: 3};
+    db.events.forEach(ev => {delete ev.file_count; delete ev.active_links;});
+    await adminApi(page, db);
+    await page.goto(BASE + '/delivery/admin.html');
+    await page.waitForSelector('#view-overview .stats');
+    eq(await page.locator('.stat').filter({hasText:'Arquivos guardados'}).locator('strong').textContent(),'7','arquivos');
+    eq(await page.locator('.stat').filter({hasText:'Links ativos'}).locator('strong').textContent(),'3','links');
     await close(page);
   });
 
@@ -630,6 +712,32 @@ async function unitTests() {
   });
 }
 
+async function publicTests() {
+  if (!SUPABASE_UMD || !fs.existsSync(SUPABASE_UMD)) return;
+  console.log('\nSite público');
+  await test('orçamento aguarda o catálogo remoto e conserva a categoria do link', async () => {
+    const page = await newPage();
+    await page.context().route(/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, r => r.fulfill({status:200,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:fs.readFileSync(SUPABASE_UMD)}));
+    let release;
+    const ready = new Promise(resolve => {release=resolve;});
+    await page.context().route(/supabase\.co\/rest\/v1\/stoski_site_config/,async r => {
+      await ready;
+      await r.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({data:{services:{items:[{title:'Serviço atualizado',description:'Descrição atual',category:'15 anos'}]},budget:{packages:[{name:'15 anos',options:['Serviço atualizado']}]}}})});
+    });
+    await page.goto(BASE+'/contato.html?evento=15%20anos#orcamento');
+    await page.waitForFunction(()=>window.STOSKI_CMS_LOADING===true);
+    assert(await page.locator('#event-type').isDisabled(),'catálogo bloqueado durante a carga');
+    assert(await page.locator('#quote-services-step').isHidden(),'opções antigas não aparecem');
+    release();
+    await page.waitForFunction(()=>window.STOSKI_CMS_LOADING===false);
+    eq(await page.locator('#event-type').inputValue(),'15 anos','categoria mantida');
+    assert(await page.getByText('Serviço atualizado',{exact:true}).first().isVisible(),'serviço do CMS visível');
+    const labels=await page.locator('#quote-services legend').allTextContents();
+    eq(labels.length,1,'somente serviço atual');
+    await close(page);
+  });
+}
+
 /* ================= Demonstração (capturas) ================= */
 async function demoShots() {
   if (!SHOTS) return;
@@ -657,10 +765,11 @@ async function demoShots() {
   });
 }
 
-browser = await chromium.launch();
+browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage"] } : {});
 try {
   await clientTests();
   await adminTests();
+  await publicTests();
   await unitTests();
   await demoShots();
 } finally {

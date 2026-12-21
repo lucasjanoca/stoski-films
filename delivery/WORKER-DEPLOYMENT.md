@@ -30,7 +30,7 @@ Motivo: o backend usa `fetch(..., { redirect: "error" })` nas chamadas ao Supaba
 
 Em 18/12/2026, foi publicada uma nova versão do Worker de homologação com o código já existente, a URL e a chave publicável do projeto Supabase exclusivo de homologação, bucket separado e `fetch_redirect_error`. As credenciais R2 foram criadas com leitura/escrita somente no bucket de homologação e instaladas como secrets. A versão ativa foi verificada (`41507f93`); a versão de produção permaneceu `c31eea47`.
 
-A homologação está isolada pela configuração, mas ainda não está operacional para gravações: falta instalar e validar a chave de serviço do Supabase exclusivo. Não reutilizar a chave de produção nem promover a versão anterior que apontava para produção. Não executar upload real antes dessa validação.
+Em 20/12/2026, a chave de serviço exclusiva foi instalada, com a versão isolada atualizada para 73853b77 e a flag preservada. O banco de homologação foi reativado e recebeu as funções de reserva e autorização equivalentes à produção, cota de 500 GB e contagens administrativas. Cron isolado configurado no minuto 27 de cada hora; produção mantém o minuto 17. A galeria abriu um link sintético de 1.540.000 bytes, confirmou download do R2 e perda de acesso após revogação. O pacote ZIP64 local foi validado separadamente em testes automatizados; o seletor de salvamento nativo não funcionou no navegador remoto. Não reutilizar a chave de produção nem promover a versão antiga.
 
 ## Referências
 
@@ -44,7 +44,7 @@ Este arquivo versiona o requisito e o procedimento de verificação. Ele **não 
 - A reserva de upload foi corrigida no banco (UPDATE com WHERE na linha singleton). Depois, a consulta de partes ainda retornava 503.
 - Foi criado um token de conta R2 com leitura/escrita **somente** em `stoski-films-privado` e substituídos conjuntamente os dois bindings secretos R2 do Worker; nenhum valor secreto foi registrado. A versão ativa `c31eea47-7bf5-4703-8679-6a42d3ec9d93` preserva `fetch_redirect_error`, os demais bindings e a observabilidade. Não revogar tokens antigos sem apurar dependências de outros projetos.
 - Teste real pelo painel: MP4 sintético (180982 bytes), original e web, envio multipart 1/1, ambos concluídos. Link privado com PIN incorreto rejeitado e PIN válido aceito. Player 640×360 exibiu os 2 s completos; download original idêntico byte por byte ao arquivo de entrada, inclusive dentro do ZIP íntegro. Links de teste revogados e entrega sintética excluída do painel, com remoção física pelo cron. Antes da correção a leitura de mídia foi testada isoladamente com dois arquivos sintéticos colocados diretamente no R2; o teste final usou o envio normal.
-- Limitação atual do Worker: ZIP de coleção só é elegível para até 1 MiB e 20 originais. O download individual não depende desse limite; não anunciar ZIP para filmes grandes.
+- Limitação atual do Worker: ZIP de coleção só é elegível para até 1 MiB e 20 originais. O download individual não depende desse limite. Desde 20/12, em navegadores compatíveis, a interface pode gravar um ZIP64 local para as coleções grandes usando os downloads individuais autenticados.
 - Os limites de 500 GB e 50 GB/arquivo são decimais. O teste não valida o envio de 50 GB nem recuperação após interrupção em múltiplas partes.
 
 - A interface publicada passou a listar links persistentes (inclusive após recarregar) e atividades do servidor. O prazo do link no último dia é limitado ao horário exato de expiração do evento, sem ultrapassá-lo. PIN de 12 números também validado na criação.

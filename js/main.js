@@ -558,6 +558,7 @@ function buildWhatsAppMessage(data) {
 
 form?.addEventListener('submit', event => {
   event.preventDefault();
+  if (window.STOSKI_CMS_LOADING) { if (status) status.textContent = 'Aguarde o carregamento dos serviços.'; return; }
   const fields=qsa('.field input, .field select, .field textarea',form);
   const valid=fields.map(validateField).every(Boolean);
   const packageValid=quotePackage ? quotePackage.validate() : true;
@@ -823,8 +824,12 @@ function initQuotePackage() {
     renderServices();
     list.querySelector('input')?.focus();
   });
-  document.addEventListener('stoski:config', event => loadCatalog(event.detail));
-  loadCatalog(window.STOSKI_CONFIG);
+  document.addEventListener('stoski:config', event => { if (!window.STOSKI_CMS_LOADING) loadCatalog(event.detail); });
+  if (window.STOSKI_CMS_LOADING) {
+    eventSelect.replaceChildren(new Option('Carregando serviços…', ''));
+    step.hidden = true;
+    document.addEventListener('stoski:config-ready', () => loadCatalog(window.STOSKI_CONFIG), { once: true });
+  } else loadCatalog(window.STOSKI_CONFIG);
   return {
     selected,
     validate() {

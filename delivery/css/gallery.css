@@ -108,7 +108,7 @@
 .archive-tips{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:8px}
 .archive-tips li{position:relative;padding-left:22px;font-size:14px;color:#bdb6aa;line-height:1.55}
 .archive-tips li:before{content:"";position:absolute;left:2px;top:.62em;width:8px;height:1px;background:var(--gold)}
-.archive-action{display:grid;justify-items:end}
+.archive-action{display:grid;justify-items:end;gap:10px}
 
 .care{display:grid;justify-items:center;gap:14px;text-align:center;padding:clamp(72px,9vw,120px) var(--pad)}
 .care-title{margin:0;font-family:var(--serif);font-style:italic;font-weight:500;font-size:clamp(28px,3.6vw,46px);color:var(--gold-light)}

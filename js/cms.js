@@ -418,23 +418,45 @@
   }
 
   async function boot() {
+    // Use a última configuração pública imediatamente; não deixe o visitante
+    // selecionar serviços estáticos antigos enquanto a versão atual é consultada.
+    const catalog = q('.services-list');
+    const quote = q('#event-type');
+    const submit = q('#budget-form button[type="submit"]');
+    window.STOSKI_CMS_LOADING = true;
+    if (catalog) { catalog.setAttribute('inert', ''); catalog.hidden = true; }
+    const notice = catalog ? document.createElement('p') : null;
+    if (notice) { notice.setAttribute('role', 'status'); notice.textContent = 'Carregando serviços disponíveis…'; catalog.before(notice); }
+    if (quote) { quote.disabled = true; }
+    if (submit) submit.disabled = true;
+    let timer;
     try {
-      const { data, error } = await client
-        .from('stoski_site_config')
-        .select('data,revision,updated_at')
-        .eq('id', 1)
-        .single();
-      if (error) throw error;
-      if (data?.data) {
-        applyConfig(data.data);
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify(data.data)); } catch (_) {}
-      }
-    } catch (error) {
-      console.warn('[Stoski CMS] Usando conteúdo local porque o conteúdo remoto não pôde ser carregado.', error?.message || error);
       try {
         const cached = localStorage.getItem(CACHE_KEY);
         if (cached) applyConfig(JSON.parse(cached));
       } catch (_) {}
+      const controller = new AbortController();
+      const request = client.from('stoski_site_config')
+        .select('data,revision,updated_at').eq('id', 1).single().abortSignal(controller.signal);
+      const result = await Promise.race([
+        request,
+        new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('Tempo de resposta do catálogo excedido.')); }, 6000); })
+      ]);
+      if (result.error) throw result.error;
+      if (result.data?.data) {
+        applyConfig(result.data.data);
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(result.data.data)); } catch (_) {}
+      }
+    } catch (error) {
+      console.warn('[Stoski CMS] Usando conteúdo local porque o conteúdo remoto não pôde ser carregado.', error?.message || error);
+    } finally {
+      clearTimeout(timer);
+      window.STOSKI_CMS_LOADING = false;
+      if (catalog) { catalog.removeAttribute('inert'); catalog.hidden = false; }
+      notice?.remove();
+      if (quote) quote.disabled = false;
+      if (submit) submit.disabled = false;
+      document.dispatchEvent(new CustomEvent('stoski:config-ready'));
     }
   }
 

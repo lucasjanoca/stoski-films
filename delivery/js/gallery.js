@@ -2,6 +2,7 @@
 // Sessão: cookie HttpOnly emitido por POST /access/exchange. Este script nunca lê nem guarda o token
 // além da variável local usada na troca; a URL é limpa antes de qualquer requisição.
 
+import { isZip64Eligible, writeZip64 } from './core/zip64.js?v=20261220-zip64';
 import { createApi, fileUrl, ARCHIVE_URL } from './core/api.js?v=20261217-homologado';
 import { $, h, setChildren, clear, announce, focusHeading, icon, demoState } from './core/dom.js?v=20261217-homologado';
 import { formatBytes, formatDate, formatDuration, formatTimecode, daysUntil, estimateDownload, plural, parseDate } from './core/format.js?v=20261217-homologado';
@@ -14,6 +15,7 @@ let gallery = null;
 let current = null;
 let expiryTimer = null;
 let isDemo = false;
+let activeArchive = null;
 
 /* ---------- Mensagens de estado ---------- */
 
@@ -233,6 +235,12 @@ export function normalizeGallery(data = {}) {
   }
   films.sort((a, b) => a.order - b.order);
   const archive = data.archive || {};
+  const originals = Array.isArray(data.files)
+    ? data.files.filter(file => file.kind === 'original').map(normalizeFile).filter(file => file?.available)
+    : films.map(film => film.original).filter(file => file?.available);
+  const originalBytes = originals.reduce((sum, file) => sum + file.size, 0);
+  const completeArchive = Number(archive.file_count) === originals.length &&
+    Number(archive.size_bytes) === originalBytes && isZip64Eligible(originals);
   return {
     event: {
       title: event.title || '',
@@ -247,7 +255,8 @@ export function normalizeGallery(data = {}) {
     archive: {
       enabled: archive.enabled === true,
       size: Number(archive.size_bytes) || films.reduce((sum, f) => sum + (f.original?.size || 0), 0),
-      count: Number(archive.file_count) || films.filter(f => f.original).length
+      count: Number(archive.file_count) || films.filter(f => f.original).length,
+      localFiles: completeArchive ? originals : []
     },
     contact: safeContact(data.contact?.whatsapp_url)
   };
@@ -495,26 +504,91 @@ function renderArchive(archive) {
   const tips = $('#archive-tips');
   const action = $('#archive-action');
   clear(tips); clear(action);
-  // Sala de cinema com poucos textos: sem ZIP disponível, a seção some
-  // (cada filme continua com o próprio botão de download original).
-  section.hidden = !archive.enabled;
-  if (!archive.enabled) {
-    section.dataset.enabled = 'false';
-    text.textContent = '';
-    return;
-  }
-  section.dataset.enabled = 'true';
+  // O servidor entrega os ZIPs pequenos; para coleções grandes, o computador
+  // pode gravar ZIP64 diretamente no disco, sem ocupar a memória com os vídeos.
+  const local = !isDemo && !archive.enabled && window.isSecureContext &&
+    typeof window.showSaveFilePicker === 'function' && isZip64Eligible(archive.localFiles);
+  section.hidden = !archive.enabled && !local;
+  section.dataset.enabled = section.hidden ? 'false' : 'true';
+  if (section.hidden) { text.textContent = ''; return; }
   text.textContent = `${plural(archive.count, 'arquivo original', 'arquivos originais')} em um único pacote ZIP de ${formatBytes(archive.size)}, sem recompressão.`;
   [
-    'Recomendado em computador, com internet estável (cabo ou Wi-Fi próximo ao roteador).',
+    'Recomendado em computador, com internet estável.',
     `Garanta pelo menos ${formatBytes(archive.size * 1.05, 0)} livres no disco de destino.`,
-    `Tempo estimado: cerca de ${estimateDownload(archive.size)} a 100 Mbps.`,
-    'Se a conexão cair, retome pelo gerenciador de downloads do navegador.'
+    local ? 'Mantenha esta página aberta até concluir. Se interromper, inicie novamente.' :
+      'Se o ZIP for interrompido, inicie o download novamente.'
   ].forEach(tip => tips.append(h('li', {}, tip)));
-  const link = h('a', { class: 'btn btn-primary btn-large', href: ARCHIVE_URL, rel: 'noopener', download: '' },
+  if (!local) {
+    const link = h('a', { class: 'btn btn-primary btn-large', href: ARCHIVE_URL, rel: 'noopener', download: '' },
+      icon('archive'), 'Baixar coleção (ZIP)', h('span', { class: 'btn-size' }, formatBytes(archive.size)));
+    link.addEventListener('click', event => guardLargeDownload(event, link, archive.size, 'a coleção completa', true));
+    action.append(link);
+    return;
+  }
+  const button = h('button', { class: 'btn btn-primary btn-large', type: 'button', id: 'local-zip-download' },
     icon('archive'), 'Baixar coleção (ZIP)', h('span', { class: 'btn-size' }, formatBytes(archive.size)));
-  link.addEventListener('click', event => guardLargeDownload(event, link, archive.size, 'a coleção completa', true));
-  action.append(link);
+  const cancel = h('button', { class: 'btn btn-ghost btn-small', type: 'button', hidden: true }, 'Cancelar download');
+  const status = h('p', { class: 'section-note', role: 'status', 'aria-live': 'polite' });
+  cancel.addEventListener('click', () => activeArchive?.abort(new DOMException('Cancelado', 'AbortError')));
+  button.addEventListener('click', () => downloadLocalArchive(archive.localFiles, button, cancel, status));
+  action.append(button, cancel, status);
+}
+
+async function downloadLocalArchive(files, button, cancel, status) {
+  if (activeArchive || !isZip64Eligible(files)) return;
+  const controller = new AbortController();
+  activeArchive = controller;
+  let writable = null, lastUpdate = 0;
+  button.disabled = true;
+  status.textContent = '';
+  try {
+    // O seletor precisa ocorrer no gesto do usuário. Não use await antes desta chamada.
+    const handle = await window.showSaveFilePicker({
+      suggestedName: 'stoski-filmes.zip',
+      types: [{ description: 'Arquivo ZIP', accept: { 'application/zip': ['.zip'] } }]
+    });
+    writable = await handle.createWritable();
+    cancel.hidden = false;
+    status.textContent = 'Preparando a coleção…';
+    await writeZip64(files, {
+      signal: controller.signal,
+      open: async (file, signal) => {
+        const response = await fetch(fileUrl(file.id, 'download'), {
+          credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal
+        });
+        if (response.status !== 200 || !response.body) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error('Original indisponível.');
+        }
+        return response.body;
+      },
+      write: chunk => writable.write(chunk),
+      onProgress: ({ downloaded, total, index, count }) => {
+        const now = performance.now();
+        if (now - lastUpdate < 500 && downloaded !== total) return;
+        lastUpdate = now;
+        status.textContent = `Filme ${index} de ${count} · ${Math.floor(downloaded / total * 100)}% · ${formatBytes(downloaded)} de ${formatBytes(total)}`;
+      }
+    });
+    if (controller.signal.aborted) throw controller.signal.reason;
+    cancel.disabled = true;
+    status.textContent = 'Finalizando arquivo ZIP…';
+    await writable.close();
+    writable = null;
+    status.textContent = 'Coleção ZIP salva com sucesso.';
+  } catch (error) {
+    if (writable) await writable.abort().catch(() => {});
+    status.textContent = controller.signal.aborted || error?.name === 'AbortError'
+      ? 'Download cancelado. Você pode começar novamente.'
+      : !writable && ['SecurityError', 'NotAllowedError', 'NotSupportedError'].includes(error?.name)
+        ? 'O navegador não permitiu salvar o ZIP. Abra a sala no Chrome ou Edge do computador, ou baixe os filmes individualmente.'
+        : 'Não foi possível salvar o ZIP completo. Tente novamente ou baixe os filmes individualmente.';
+  } finally {
+    activeArchive = null;
+    button.disabled = false;
+    cancel.hidden = true;
+    cancel.disabled = false;
+  }
 }
 
 /* ---------- Confirmação para arquivos grandes em celulares ---------- */
@@ -522,7 +596,7 @@ function renderArchive(archive) {
 async function guardLargeDownload(event, link, size, what, always = false) {
   if (isDemo) {
     event.preventDefault();
-    await confirmDialog('Demonstração', `Nenhum arquivo real é baixado na demonstração. Com o backend ativo, ${what} (${formatBytes(size)}) é baixado pelo gerenciador de downloads do navegador, com retomada.`, 'Entendi');
+    await confirmDialog('Demonstração', `Nenhum arquivo real é baixado na demonstração. Com o backend ativo, ${what} (${formatBytes(size)}) é disponibilizado para download.`, 'Entendi');
     return;
   }
   if (link.dataset.confirmed === 'true') { delete link.dataset.confirmed; return; }

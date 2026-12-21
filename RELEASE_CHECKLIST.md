@@ -31,12 +31,12 @@ Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Worker de homologação aponta para o projeto Supabase e o bucket R2 exclusivos de homologação; `fetch_redirect_error` ativo. A versão de produção não foi alterada.
 - [x] Credenciais R2 de leitura e escrita vinculadas apenas ao bucket de homologação.
 - [x] Regressão local de 49,9 GB (arquivo esparso, API simulada): 2/2 testes, incluindo retomada e limite decimal de 50 GB.
-- [ ] Configurar e validar a chave de serviço exclusiva do Supabase de homologação. A versão ativa não contém essa chave; não reutilizar a credencial da produção nem a versão antiga de origem incerta.
+- [x] Chave de serviço exclusiva do Supabase de homologação instalada e validada em 20/12; API com troca de link, sessão, galeria e download real. Produção e homologação usam credenciais e buckets distintos.
 - [ ] Teste real de upload próximo de 50 GB e retomada após interrupção, exclusivamente em homologação com credenciais validadas e dados sintéticos.
 
 ## Limitação operacional conhecida
 
-- O ZIP de coleção só é elegível para até 1 MiB e 20 originais no Worker atual. Para filmes grandes, usar o download individual. A interface não exibe a opção ZIP quando a API sinaliza indisponibilidade.
+- O ZIP de servidor continua limitado a 1 MiB e 20 originais. A Sala de Cinema oferece ZIP64 local para coleções maiores (até 200 originais, 50 GB por arquivo, 500 GB no total), em navegador desktop com File System Access API. Sem suporte, o download individual continua disponível. O ZIP local requer espaço em disco, página aberta e sessão válida; não possui retomada automática.
 - O teste real confirma o fluxo completo com arquivo pequeno, não o envio de 50 GB ou sua retomada após interrupção.
 
 ## Antes de qualquer deploy do Worker

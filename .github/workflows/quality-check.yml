@@ -59,6 +59,14 @@ jobs:
             exit 1
           fi
 
+      - name: Setup Node.js for delivery regression
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Test ZIP64 and large-upload limits
+        run: node --test delivery/tests/zip64.mjs delivery/tests/large-upload.mjs
+
       - name: Audit HTML, accessibility and local references
         shell: bash
         run: |

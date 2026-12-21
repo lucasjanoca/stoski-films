@@ -278,8 +278,8 @@ async function showOverview() {
   const stats = h('div', { class: 'stats' },
     stat('Entregas ativas', active.length),
     stat('Expiram em 7 dias', expiring.length, expiring.length ? 'warn' : ''),
-    stat('Arquivos guardados', events.every(ev => ev.file_count != null) ? files : '—'),
-    stat('Links ativos', events.every(ev => ev.active_links != null) ? links : '—'));
+    stat('Arquivos guardados', state.storage?.fileCount ?? (events.every(ev => ev.file_count != null) ? files : '—')),
+    stat('Links ativos', state.storage?.activeLinks ?? (events.every(ev => ev.active_links != null) ? links : '—')));
 
   const expiringPanel = h('section', { class: 'panel', 'aria-labelledby': 'exp-h' },
     h('div', { class: 'panel-head' }, h('h2', { id: 'exp-h' }, 'Expirando em breve')),
