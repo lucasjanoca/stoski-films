@@ -517,7 +517,7 @@ async function adminTests() {
     const page = await adminPage();
     await adminApi(page, adminDb());
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
-    await page.click('button:has-text("Criar link")');
+    await page.click('#view-event button:has-text("Criar link")');
     await page.click('#link-submit');
     await page.waitForSelector('#link-result-dialog[open]');
     await signOutInAnotherTab(page);
@@ -574,7 +574,7 @@ async function adminTests() {
     const release = Promise.withResolvers();
     await adminApi(page, db, { 'POST /admin/events/ev1/links': async () => { await release.promise; } });
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
-    await page.click('button:has-text("Criar link")');
+    await page.click('#view-event button:has-text("Criar link")');
     const started = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/ev1/links'));
     await page.click('#link-submit');
     await started;
@@ -801,6 +801,66 @@ async function adminTests() {
     await close(page);
   });
 
+  await test('descarte após perder a resposta de conclusão limpa só a pendência já pronta', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    const ready = { id: 'u1', filmId: 'f', name: 'Pronto.mp4', kind: 'original', bytes: 1024 ** 2, state: 'ready' };
+    await adminApi(page, db, {
+      'POST /admin/uploads/u1/abort': () => fail(409, 'UPLOAD_STATE'),
+      'GET /admin/uploads/u1': () => ok(ready)
+    });
+    // O servidor gravou o arquivo, mas a resposta não chegou à aba.
+    await page.route('**/admin/uploads/u1/complete', route => {
+      db.files.ev1.push(ready);
+      return route.abort('internetdisconnected');
+    });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.setInputFiles('#file-input-ev1', file(ready.name, 1));
+    const lost = page.waitForEvent('requestfailed', r => r.url().endsWith('/u1/complete'));
+    await page.click('.upload .upload-actions .btn-gold');
+    await lost;
+    page.on('dialog', d => d.accept());
+    await page.reload();
+    await page.waitForSelector('.pending');
+    await page.waitForSelector('.file-row:has-text("Pronto.mp4")');
+    const before = db.calls.length;
+    await page.click('.pending button:has-text("Descartar")');
+    await page.click('#confirm-ok');
+    await page.waitForFunction(() => document.querySelector('#toasts [role=alert]') || !document.querySelector('.pending'));
+    assert(await page.isHidden('.pending'), 'arquivo pronto ainda listado como envio interrompido');
+    eq(await page.evaluate(() => JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1')).length), 0, 'pendência local removida');
+    const calls = db.calls.slice(before).map(c => c.key).filter(k => k !== 'GET /admin/storage');
+    eq(calls.join(','), 'POST /admin/uploads/u1/abort,GET /admin/uploads/u1', 'consulta sem repetir descarte nem excluir arquivo');
+    assert(db.files.ev1.includes(ready) && await page.isVisible('.file-row:has-text("Pronto.mp4")'), 'arquivo preservado');
+    await close(page);
+  });
+
+  await test('descarte com 409 preserva a pendência sem confirmação de ready do mesmo envio', async () => {
+    const page = await adminPage();
+    await page.addInitScript(() => localStorage.setItem('stoski_delivery_uploads_v1', JSON.stringify([
+      { uploadId: 'u1', eventId: 'ev1', name: 'filme.mp4', size: 10, createdAt: Date.now() }
+    ])));
+    const db = adminDb();
+    const responses = [ok({ id: 'u1', state: 'uploading' }), fail(503, 'TEMPORARY'), ok({ id: 'u2', state: 'ready' })];
+    let attempts = 0;
+    await adminApi(page, db, {
+      'POST /admin/uploads/u1/abort': () => fail(409, ++attempts === 4 ? 'CONFLICT' : 'UPLOAD_STATE'),
+      'GET /admin/uploads/u1': () => responses.shift()
+    });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    for (let i = 1; i <= 4; i++) {
+      const response = page.waitForResponse(r => r.url().endsWith('/u1/abort'));
+      await page.click('.pending button:has-text("Descartar")');
+      await page.click('#confirm-ok');
+      await response;
+      await page.waitForFunction(() => !document.querySelector('.pending button:disabled'));
+      assert(await page.isVisible('.pending'), 'pendência deve continuar disponível');
+      eq(await page.evaluate(() => JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1')).length), 1, 'registro preservado');
+    }
+    eq(db.calls.filter(c => c.key === 'GET /admin/uploads/u1').length, 3, 'consulta apenas no conflito UPLOAD_STATE');
+    await close(page);
+  });
+
   await test('descarte de envio interrompido distingue uma página 404 da resposta da API', async () => {
     const page = await adminPage();
     await page.addInitScript(() => localStorage.setItem('stoski_delivery_uploads_v1', JSON.stringify([
@@ -894,7 +954,7 @@ async function adminTests() {
     await adminApi(page, db);
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
     await page.waitForSelector('.film-list');
-    await page.click('button:has-text("Criar link")');
+    await page.click('#view-event button:has-text("Criar link")');
     assert(!await page.isVisible('#ln-label'), 'rótulo não persistido oculto');
     await page.fill('#ln-pin', '12');
     await page.click('#link-submit');

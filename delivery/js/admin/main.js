@@ -6,7 +6,7 @@ import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core
 import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js?v=20261217-homologado';
 import { createAdminAuth, createDemoAuth } from './auth.js?v=20261221-retomada';
 import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261221-retomada';
-import { MultipartUpload, pendingStore, discardUpload, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-sessao';
+import { MultipartUpload, pendingStore, discardUpload, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-ready';
 import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261221-retomada';
 
 let api;

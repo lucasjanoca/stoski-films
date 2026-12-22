@@ -38,11 +38,16 @@ export const pendingStore = {
 
 // Uma falha de rede não confirma que a reserva e as partes foram descartadas.
 export async function discardUpload(api, uploadId) {
+  const path = '/admin/uploads/' + encodeURIComponent(uploadId);
   try {
-    const result = await api.post('/admin/uploads/' + encodeURIComponent(uploadId) + '/abort', {});
+    const result = await api.post(path + '/abort', {});
     if (result?.aborted === false) return false;
   } catch (error) {
-    if (error.status !== 404 || error.serverCode !== 'not_found') return false;
+    if (error.status === 409 && error.serverCode === 'upload_state') {
+      // A aba pode ter fechado após a conclusão. Confirmar sem apagar o arquivo pronto.
+      const upload = await api.get(path).catch(() => null);
+      if (upload?.status !== 'ready' || (upload.upload_id != null && String(upload.upload_id) !== String(uploadId))) return false;
+    } else if (error.status !== 404 || error.serverCode !== 'not_found') return false;
   }
   pendingStore.remove(uploadId);
   return true;
