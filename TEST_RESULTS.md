@@ -147,7 +147,7 @@ Só dados sintéticos. Nada foi alterado em produção.
 Também: R2 que confirma sem apagar, listagem fora do ar, banco fora do ar no meio e conclusão repetida. Com o Worker **antigo** e o banco novo, nada é excluído antes dos 30 dias.
 
 - Banco: `supabase/tests/delivery-db.sh`, 38 verificações, incluindo reversão que mantém os 30 dias e restauração de cópia do formato antigo.
-- Navegador: 41/41, com oito testes a mais que na revisão do PR #13. Node: 14/14.
+- Navegador: 41/41, com seis testes novos de retenção. Node: 14/14.
 
 ### Homologação real (Supabase, Worker, cron e R2)
 
@@ -164,3 +164,7 @@ Funções do banco e módulo do Worker com hash idêntico ao testado. Oito entre
 | Objeto sem registro | o antigo foi removido e o recente ficou |
 
 Sessão já aberta na sala privada: 200 antes do vencimento; 401 em sala, sessão, ZIP e download logo depois; 200 ao reativar.
+
+A exclusão que havia falhado foi concluída às 04:42 UTC pelo Worker final, na segunda tentativa, sem ação manual sobre os arquivos (os 50 minutos de espera foram adiantados no banco para não aguardar o próximo ciclo). Depois disso, cron devolvido ao minuto 27, invólucro removido e dados sintéticos apagados: bucket e banco de homologação vazios.
+
+Não testado com pessoa: telas novas do painel com login real de proprietário (AAL2), que dependem da publicação.
