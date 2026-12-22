@@ -1,7 +1,6 @@
 'use strict';
 
 let WHATSAPP_NUMBER = '5515997411289';
-let INSTAGRAM_URL = 'https://www.instagram.com/stoski_films/';
 let WHATSAPP_GREETING = 'Olá, Henrique! Vim pelo site da *Stoski Films* e gostaria de solicitar um orçamento. 🎬';
 
 let PROJECTS = {
@@ -38,7 +37,6 @@ const qsa = (selector, scope = document) => [...scope.querySelectorAll(selector)
 function applyRuntimeConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') return;
   if (cfg.social?.whatsappNumber) WHATSAPP_NUMBER = String(cfg.social.whatsappNumber).replace(/\D/g, '');
-  if (cfg.social?.instagramUrl) INSTAGRAM_URL = String(cfg.social.instagramUrl);
   if (cfg.budget?.whatsappGreeting) WHATSAPP_GREETING = String(cfg.budget.whatsappGreeting);
   if (Array.isArray(cfg.portfolio?.items)) {
     PROJECTS = Object.fromEntries(cfg.portfolio.items.map((item, index) => {
@@ -64,7 +62,6 @@ function applyRuntimeConfig(cfg) {
       story: cfg.showreel.text || ''
     };
   }
-  qsa('a[href*="instagram.com"]').forEach(link => { link.href = INSTAGRAM_URL; });
 }
 
 document.addEventListener('stoski:config', event => applyRuntimeConfig(event.detail));
@@ -576,7 +573,6 @@ form?.addEventListener('submit', event => {
   window.location.assign(url);
 });
 
-qsa('a[href*="instagram.com/stoski_films"]').forEach(link => { link.href=INSTAGRAM_URL; });
 /* Rotas reais: links antigos do CMS continuam funcionando entre páginas. */
 const routeForAnchor = Object.freeze({
   '#topo':'index.html#topo',

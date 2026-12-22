@@ -7,6 +7,7 @@
 //           SHOTS=/pasta para salvar capturas de tela.
 
 import http from 'node:http';
+import { tmpdir } from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -539,29 +540,34 @@ async function adminTests() {
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
     await page.waitForSelector('.film-list');
     // Arquivo real em disco: mantém a mesma data de modificação entre as duas seleções.
-    const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'dl-resume-'));
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'dl-resume-'));
     const f = path.join(dir, 'Filme-original.mp4');
-    fs.writeFileSync(f, Buffer.alloc(12 * 1024 * 1024, 7));
-    await page.setInputFiles('#file-input-ev1', f);
-    await page.click('.upload .upload-actions .btn-gold');
-    await page.waitForFunction(() => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'), null, { timeout: 10000 });
-    db.uploads.u1.serverParts = [{ partNumber: 1, etag: 'etag-1', bytes: 5 * 1024 * 1024 }];
-    page.on('dialog', d => d.accept());
-    db.putDelay = {};
-    await page.reload();
-    await page.waitForSelector('.pending');
-    assert((await page.textContent('.pending')).includes('Filme-original.mp4'), 'envio interrompido listado');
-    await shot(page, 'admin-upload-interrompido');
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.pending button:has-text("Retomar")')]);
-    await chooser.setFiles(f);
-    const fp = await page.textContent('#toasts');
-    assert(!fp.includes('mesmo arquivo'), 'arquivo recusado na retomada: ' + fp);
-    await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 }).catch(async () => {
-      throw new Error('não concluiu; toasts: ' + await page.textContent('#toasts'));
-    });
-    const requested = db.calls.filter(c => c.key === 'POST /admin/uploads/u1/parts').at(-1).body.part_numbers;
-    assert(!requested.includes(1), 'parte 1 não foi pedida novamente: ' + requested);
-    await close(page);
+    try {
+      fs.writeFileSync(f, Buffer.alloc(12 * 1024 * 1024, 7));
+      await page.setInputFiles('#file-input-ev1', f);
+      await page.click('.upload .upload-actions .btn-gold');
+      await page.waitForFunction(() => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'), null, { timeout: 10000 });
+      db.uploads.u1.serverParts = [{ partNumber: 1, etag: 'etag-1', bytes: 5 * 1024 * 1024 }];
+      page.on('dialog', d => d.accept());
+      db.putDelay = {};
+      await page.reload();
+      await page.waitForSelector('.pending');
+      assert((await page.textContent('.pending')).includes('Filme-original.mp4'), 'envio interrompido listado');
+      await shot(page, 'admin-upload-interrompido');
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.pending button:has-text("Retomar")')]);
+      await chooser.setFiles(f);
+      const fp = await page.textContent('#toasts');
+      assert(!fp.includes('mesmo arquivo'), 'arquivo recusado na retomada: ' + fp);
+      await page.waitForFunction(() => document.querySelector('.upload')?.dataset.state === 'completed', null, { timeout: 15000 }).catch(async () => {
+        throw new Error('não concluiu; toasts: ' + await page.textContent('#toasts'));
+      });
+      const requested = db.calls.filter(c => c.key === 'POST /admin/uploads/u1/parts').at(-1).body.part_numbers;
+      assert(!requested.includes(1), 'parte 1 não foi pedida novamente: ' + requested);
+    } finally {
+      await close(page);
+      fs.rmSync(f, { force: true });
+      fs.rmdirSync(dir);
+    }
   });
 
   await test('upload: cancelar exige confirmação e chama abort', async () => {

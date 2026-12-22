@@ -3,7 +3,7 @@
 .dl-client main{flex:1;outline:none}
 
 .room-top{position:absolute;inset:0 0 auto 0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px var(--pad);pointer-events:none}
-.demo-banner~.room-top{top:33px}
+.demo-banner:not([hidden])~.room-top{top:33px}
 .room-top>*{pointer-events:auto}
 .room-brand{display:flex;align-items:center;gap:12px;text-decoration:none}
 .room-brand img{width:38px;height:38px}

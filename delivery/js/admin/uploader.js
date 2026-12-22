@@ -42,12 +42,29 @@ export class PartError extends Error {
   constructor(code, status = 0) { super(code); this.code = code; this.status = status; }
 }
 
-export function xhrPut(url, blob, { onProgress, signal, headers = {} } = {}) {
+export function xhrPut(url, blob, { onProgress, signal, headers = {}, idleMs = 120000 } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url, true);
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
-    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress?.(e.loaded); };
+    // Prazo de inatividade por parte, sem limite de duração para envios que avançam.
+    let timer;
+    const watch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        reject(new PartError('timeout'));
+        xhr.abort();
+      }, idleMs);
+    };
+    const abort = () => xhr.abort();
+    xhr.onloadend = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    };
+    xhr.upload.onprogress = e => {
+      watch();
+      if (e.lengthComputable) onProgress?.(e.loaded);
+    };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         const etag = xhr.getResponseHeader('ETag');
@@ -65,9 +82,10 @@ export function xhrPut(url, blob, { onProgress, signal, headers = {} } = {}) {
     if (signal) {
       // abort() antes de send() não dispara onabort: sem rejeitar aqui a promessa ficaria pendente para sempre.
       if (signal.aborted) { xhr.abort(); return reject(new PartError('aborted')); }
-      signal.addEventListener('abort', () => xhr.abort(), { once: true });
+      signal.addEventListener('abort', abort, { once: true });
     }
     xhr.send(blob);
+    watch();
   });
 }
 
@@ -149,7 +167,7 @@ export class MultipartUpload extends EventTarget {
   }
 
   async start() {
-    if (['uploading', 'checking', 'completing', 'completed'].includes(this.state)) return;
+    if (['uploading', 'checking', 'completing', 'completed', 'canceled'].includes(this.state)) return;
     this._set('checking');
     try {
       if (this.uploadId) {
@@ -169,6 +187,7 @@ export class MultipartUpload extends EventTarget {
           film_id: this.filmId || undefined,
           last_modified: this.file.lastModified || undefined
         });
+        if (!init?.upload_id) throw new PartError('invalid_response');
         this.uploadId = String(init.upload_id);
         this.partSize = Number(init.part_size_bytes);
       }
@@ -176,7 +195,7 @@ export class MultipartUpload extends EventTarget {
         await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/abort', {}).catch(() => {});
         return;
       }
-      if (!this.partSize || this.partSize < 5 * 1024 * 1024) throw Object.assign(new Error('invalid_part_size'), { code: 'invalid_part_size' });
+      if (!Number.isSafeInteger(this.partSize) || this.partSize < 5 * 1024 * 1024) throw Object.assign(new Error('invalid_part_size'), { code: 'invalid_part_size' });
       this.partCount = Math.ceil(this.file.size / this.partSize);
       pendingStore.save({
         uploadId: this.uploadId, eventId: this.eventId, kind: this.kind, title: this.title, filmId: this.filmId,
@@ -199,9 +218,12 @@ export class MultipartUpload extends EventTarget {
       const parts = page.uploaded_parts || [];
       for (const part of parts) {
         const n = Number(part.part_number);
-        const size = Number(part.size_bytes) || this._partLength(n);
-        // Parte fora do intervalo ou com tamanho inesperado é reenviada.
-        if (n >= 1 && n <= total && size === this._partLength(n)) this.done.set(n, { etag: part.etag, size });
+        const size = Number(part.size_bytes);
+        // Nunca concluir usando uma parte sem confirmação íntegra do servidor.
+        if (Number.isInteger(n) && n >= 1 && n <= total && size === this._partLength(n)
+            && typeof part.etag === 'string' && part.etag.trim()) {
+          this.done.set(n, { etag: part.etag, size });
+        }
       }
       const next = Number(page.nextAfter) || 0;
       if (!parts.length || next <= marker || this.done.size >= total || this.state === 'canceled') return;
@@ -273,6 +295,7 @@ export class MultipartUpload extends EventTarget {
           signal: controller.signal,
           onProgress: loaded => { const entry = this.inflight.get(n); if (entry) { entry.loaded = loaded; this._throttledEmit(); } }
         });
+        if (!active() || this.inflight.get(n)?.controller !== controller) return;
         this.inflight.delete(n);
         this.done.set(n, { etag, size: blob.size });
         this.urls.delete(n);
@@ -363,12 +386,12 @@ export class MultipartUpload extends EventTarget {
   }
 
   async cancel() {
-    const previous = this.state;
+    if (['completed', 'canceled', 'completing'].includes(this.state)) return;
     this.state = 'canceled';
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
     this._emit();
-    if (this.uploadId && previous !== 'completed') {
+    if (this.uploadId) {
       try { await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/abort', {}); } catch (_) { /* o ciclo de vida do R2 remove partes órfãs */ }
       pendingStore.remove(this.uploadId);
     }
@@ -392,6 +415,7 @@ export class MultipartUpload extends EventTarget {
 export const UPLOAD_ERRORS = {
   etag_not_exposed: 'O armazenamento não expôs o cabeçalho ETag (configuração CORS do R2). Avise o suporte técnico.',
   upload_closed: 'Este envio já foi finalizado ou cancelado no servidor. Inicie um novo envio.',
+  invalid_response: 'O servidor não confirmou o início do envio. Tente novamente.',
   invalid_part_size: 'O servidor retornou um tamanho de parte inválido.',
   missing_part_url: 'O servidor não forneceu o endereço de envio de uma parte.',
   network_error: 'Conexão perdida. O envio pode ser retomado.',

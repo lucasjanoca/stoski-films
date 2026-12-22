@@ -11,7 +11,7 @@
 /* Layout */
 .app{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh;min-height:100dvh}
 .rail{position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:28px;padding:26px 22px;border-right:1px solid var(--line-soft);background:linear-gradient(180deg,#0e0d0c,#090909)}
-.demo-banner~.app .rail{top:33px;height:calc(100dvh - 33px)}
+.demo-banner:not([hidden])~.app .rail{top:33px;height:calc(100dvh - 33px)}
 .rail-brand{display:flex;align-items:center;gap:11px;text-decoration:none}
 .rail-brand span{display:grid;line-height:1}
 .rail-brand strong{font-family:var(--display);font-size:12.5px;letter-spacing:.14em}
@@ -220,7 +220,7 @@
 @media (max-width:860px){
   .app{grid-template-columns:1fr}
   .rail{position:sticky;top:0;z-index:50;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line-soft);background:rgba(9,9,9,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-  .demo-banner~.app .rail{top:33px;height:auto}
+  .demo-banner:not([hidden])~.app .rail{top:33px;height:auto}
   .rail-brand span{display:none}
   .rail-nav{display:flex;flex:1;overflow-x:auto;gap:2px}
   .rail-nav a{min-height:38px;padding:0 12px;font-size:13.5px;white-space:nowrap}

@@ -40,13 +40,10 @@ function statusFallbackCode(status) {
  */
 export function createApi({ getToken, onUnauthorized, transport } = {}) {
   async function request(method, path, { body, signal, timeout = DEFAULT_TIMEOUT, retried = false } = {}) {
+    if (signal?.aborted) throw new ApiError('aborted', 'Operação cancelada.');
     if (transport) return transport(method, path, body);
     const originalPath = path;
     ({ path, body } = toServer(method, path, body));
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeout);
-    if (signal) signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
 
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -55,7 +52,12 @@ export function createApi({ getToken, onUnauthorized, transport } = {}) {
       if (token) headers.Authorization = 'Bearer ' + token;
     }
 
-    let response;
+    if (signal?.aborted) throw new ApiError('aborted', 'Operação cancelada.');
+    const controller = new AbortController();
+    const abort = () => controller.abort(signal.reason);
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeout);
+    let response, payload = null;
     try {
       response = await fetch(API_BASE + path, {
         method,
@@ -66,20 +68,20 @@ export function createApi({ getToken, onUnauthorized, transport } = {}) {
         redirect: 'error',
         signal: controller.signal
       });
+      const type = response.headers.get('Content-Type') || '';
+      if (response.status !== 204 && type.includes('application/json')) {
+        try { payload = await response.json(); }
+        catch (error) { if (controller.signal.aborted || !(error instanceof SyntaxError)) throw error; }
+      }
     } catch (error) {
-      clearTimeout(timer);
       if (signal?.aborted) throw new ApiError('aborted', 'Operação cancelada.');
       if (error?.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError') {
         throw new ApiError('timeout', 'O servidor demorou para responder.');
       }
       throw new ApiError('network_error', 'Sem conexão com o servidor.');
-    }
-    clearTimeout(timer);
-
-    let payload = null;
-    const type = response.headers.get('Content-Type') || '';
-    if (response.status !== 204 && type.includes('application/json')) {
-      try { payload = await response.json(); } catch (_) { payload = null; }
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
     }
 
     if (!response.ok) {

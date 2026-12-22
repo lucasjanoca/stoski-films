@@ -1,12 +1,12 @@
 // Painel de entregas privadas — módulo visual separado do painel atual (/admin.html).
 // Toda a autorização real acontece no Worker; esta interface só reflete o que a API permite.
 
-import { createApi } from '../core/api.js?v=20261217-homologado';
+import { createApi } from '../core/api.js?v=20261222-audit';
 import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core/dom.js?v=20261217-homologado';
 import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js?v=20261217-homologado';
 import { createAdminAuth, createDemoAuth } from './auth.js?v=20261221-retomada';
 import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261221-retomada';
-import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261221-retomada';
+import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-audit';
 import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261221-retomada';
 
 let api;
@@ -42,7 +42,7 @@ const ERROR_TEXT = {
   server_error: 'O servidor encontrou um problema. Tente novamente em instantes.'
 };
 function errorText(error) {
-  return ERROR_TEXT[error?.code] || error?.message || UPLOAD_ERRORS[error?.code] || 'Algo não saiu como esperado.';
+  return ERROR_TEXT[error?.code] || UPLOAD_ERRORS[error?.code] || 'Não foi possível concluir a operação. Confira os dados e tente novamente.';
 }
 
 function toast(message, tone = 'info') {
@@ -56,7 +56,7 @@ function eventStatus(ev) {
   const days = daysUntil(ev.expires_at);
   if (ev.status === 'expired' || (days !== null && days <= 0)) return { key: 'expired', label: 'Expirada' };
   if (ev.status === 'draft') return { key: 'draft', label: 'Rascunho' };
-  if (days !== null && days <= 7) return { key: 'expiring', label: days === 1 ? 'Expira amanhã' : `Expira em ${days} dias` };
+  if (days !== null && days <= 7) return { key: 'expiring', label: days === 1 ? 'Expira em até 24 h' : `Expira em ${days} dias` };
   return { key: 'active', label: 'Ativa' };
 }
 
@@ -216,7 +216,12 @@ function renderStorageWidgets() {
 const ROUTES = [
   [/^#?\/?(visao-geral)?$/, () => showOverview()],
   [/^#\/entregas$/, () => showEvents()],
-  [/^#\/entregas\/([^/]+)$/, m => showEvent(decodeURIComponent(m[1]))],
+  [/^#\/entregas\/([^/]+)$/, m => {
+    let id;
+    try { id = decodeURIComponent(m[1]); }
+    catch { return showEvents(); }
+    return showEvent(id);
+  }],
   [/^#\/atividade$/, () => showActivity()]
 ];
 
@@ -375,7 +380,9 @@ function openEventDialog(ev = null) {
   }
   selectExpiryChip(ev ? null : 90);
   $('#event-dialog').showModal();
-  form.client_name.focus();
+  // O PATCH aceita somente título e validade.
+  form.client_name.readOnly = form.client_email.readOnly = Boolean(ev);
+  (ev ? form.title : form.client_name).focus();
 }
 
 async function submitEvent(e) {
@@ -383,9 +390,9 @@ async function submitEvent(e) {
   const form = e.target;
   const data = Object.fromEntries(new FormData(form).entries());
   const errors = {};
-  if (!data.client_name.trim()) errors.client_name = 'Informe o nome do cliente.';
+  if (!state.editing && !data.client_name.trim()) errors.client_name = 'Informe o nome do cliente.';
   if (!data.title.trim()) errors.title = 'Informe um título para a entrega.';
-  if (data.client_email && !form.client_email.checkValidity()) errors.client_email = 'E-mail inválido.';
+  if (!state.editing && data.client_email && !form.client_email.checkValidity()) errors.client_email = 'E-mail inválido.';
   const expires = endOfDayIso(data.expires_at);
   if (!expires) errors.expires_at = 'Informe a data de validade.';
   else if (!state.editing && parseDate(expires) < Date.now()) errors.expires_at = 'A validade precisa ser uma data futura.';
@@ -402,13 +409,13 @@ async function submitEvent(e) {
   try {
     let saved;
     if (state.editing) {
-      const changes = {};
-      for (const [key, value] of Object.entries(body)) {
-        const before = key === 'event_date' ? (state.editing[key] ? String(state.editing[key]).slice(0, 10) : null) : (state.editing[key] ?? null);
-        if (key === 'expires_at' ? toDateInput(before) !== data.expires_at : before !== value) changes[key] = value;
+      const supported = {};
+      if (state.editing.title !== body.title) supported.title = body.title;
+      if (toDateInput(state.editing.expires_at) !== data.expires_at) {
+        if (parseDate(expires) < parseDate(state.editing.expires_at) &&
+            !await confirmAction({ title: 'Reduzir a validade?', text: 'O acesso terminará mais cedo. Se a data já passou, ele será encerrado imediatamente.', ok: 'Reduzir validade' })) return;
+        supported.expires_at = expires;
       }
-      const supported = Object.fromEntries(Object.entries(changes).filter(([key]) => key === 'title' || key === 'expires_at'));
-      if (Object.keys(changes).length && !Object.keys(supported).length) throw Object.assign(new Error('unsupported'), { code: 'unsupported', message: 'Nesta versão só é possível alterar o título e a validade da entrega.' });
       saved = Object.keys(supported).length ? { ...state.editing, ...await api.patch('/admin/events/' + encodeURIComponent(state.editing.id), supported) } : state.editing;
     } else {
       saved = await api.post('/admin/events', body);
@@ -615,7 +622,7 @@ async function deleteFile(ev, file, box) {
 function uploadZone(ev) {
   const eventId = String(ev.id);
   const queue = h('ul', { class: 'upload-queue', 'aria-label': 'Envios' });
-  const input = h('input', { type: 'file', multiple: true, accept: [...new Set([...ALLOWED.original, ...ALLOWED.web])].map(e => '.' + e).join(',') + ',video/*', class: 'sr-only', id: 'file-input-' + eventId, tabindex: '-1' });
+  const input = h('input', { type: 'file', 'aria-label': 'Selecionar filmes para envio', multiple: true, accept: [...new Set([...ALLOWED.original, ...ALLOWED.web])].map(e => '.' + e).join(',') + ',video/*', class: 'sr-only', id: 'file-input-' + eventId, tabindex: '-1' });
   const zone = h('div', { class: 'dropzone' },
     icon('upload', 'icon icon-lg'),
     h('p', {}, h('strong', {}, 'Arraste os filmes aqui'), ' ou ', h('button', { type: 'button', class: 'link-btn', onclick: () => input.click() }, 'selecione no computador')),
@@ -638,7 +645,7 @@ function renderPending(ev, wrap, queue) {
   if (!pending.length) return;
   const list = h('ul', { class: 'pending-list' });
   for (const entry of pending) {
-    const picker = h('input', { type: 'file', class: 'sr-only', tabindex: '-1' });
+    const picker = h('input', { type: 'file', 'aria-label': 'Selecionar arquivo para retomar o envio', class: 'sr-only', tabindex: '-1' });
     const li = h('li', { class: 'pending' },
       h('div', {}, h('strong', {}, 'Envio interrompido: ' + entry.name), h('span', {}, `${formatBytes(entry.size)} · ${entry.kind === 'web' ? 'Versão web' : 'Original'} · selecione o mesmo arquivo para continuar de onde parou.`)),
       h('div', { class: 'pending-actions' },
@@ -936,7 +943,7 @@ function showLinkResult(ev, url, pin) {
 }
 
 async function revokeLink(ev, link, box) {
-  const ok = await confirmAction({ title: 'Revogar este link?', text: `"${link.label || 'Link privado'}" deixará de funcionar imediatamente, inclusive para quem já está assistindo.`, ok: 'Revogar link' });
+  const ok = await confirmAction({ title: 'Revogar este link?', text: `"${link.label || 'Link privado'}" deixará de autorizar novos acessos. Arquivos já baixados e trechos já carregados podem continuar disponíveis.`, ok: 'Revogar link' });
   if (!ok) return;
   try {
     const result = await api.post('/admin/links/' + encodeURIComponent(link.id) + '/revoke', {});
@@ -1006,7 +1013,12 @@ function bindStatic() {
     catch (_) { input.select(); btn.textContent = 'Selecionado'; }
     setTimeout(() => { btn.textContent = 'Copiar'; }, 2200);
   }));
-  $('#link-result-dialog').addEventListener('close', () => { $('#lr-url').value = ''; $('#lr-pin').value = ''; });
+  $('#link-dialog').addEventListener('close', () => { $('#ln-pin').value = ''; });
+  $('#link-result-dialog').addEventListener('close', () => {
+    $('#lr-url').value = '';
+    $('#lr-pin').value = '';
+    $('#lr-whatsapp').removeAttribute('href');
+  });
   $('#event-search').addEventListener('input', e => { state.query = e.target.value; renderEventList(); });
   $('#event-filter').addEventListener('click', e => {
     const btn = e.target.closest('[data-filter]');

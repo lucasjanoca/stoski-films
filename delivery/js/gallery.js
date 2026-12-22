@@ -3,9 +3,9 @@
 // além da variável local usada na troca; a URL é limpa antes de qualquer requisição.
 
 import { isZip64Eligible, writeZip64 } from './core/zip64.js?v=20261221-retomada';
-import { createApi, fileUrl, ARCHIVE_URL } from './core/api.js?v=20261217-homologado';
+import { createApi, fileUrl, ARCHIVE_URL } from './core/api.js?v=20261222-audit';
 import { $, h, setChildren, clear, announce, focusHeading, icon, demoState } from './core/dom.js?v=20261217-homologado';
-import { formatBytes, formatDate, formatDuration, formatTimecode, daysUntil, estimateDownload, plural, parseDate } from './core/format.js?v=20261217-homologado';
+import { formatBytes, formatDate, formatDuration, formatTimecode, daysUntil, plural, parseDate } from './core/format.js?v=20261217-homologado';
 
 const LARGE_ON_MOBILE = 2 * 1024 ** 3; // acima de 2 GB pedimos confirmação no celular
 const views = ['loading', 'pin', 'message', 'gallery'];
@@ -28,7 +28,7 @@ const STATES = {
   },
   invalid: {
     kicker: 'Link não reconhecido', title: 'Não encontramos esta entrega',
-    text: 'Confira se o link foi copiado por completo. Links antigos deixam de funcionar quando um novo é enviado.',
+    text: 'Confira se o link foi copiado por completo. Se o problema continuar, solicite um novo link à Stoski Films.',
     actions: [CONTACT]
   },
   expired: {
@@ -129,15 +129,18 @@ async function boot() {
     if (pendingToken === '') return showMessage('invalid');
     if (pendingToken) {
       const token = pendingToken;
-      pendingToken = null;
+      // Mantém o token apenas na memória desta aba enquanto a troca puder ser repetida.
       const result = await api.post('/access/exchange', { token });
+      pendingToken = null;
       if (result?.status === 'pin_required') return showPin();
     }
     const session = await api.get('/session');
     if (session?.status === 'pin_required') return showPin();
     await loadGallery();
   } catch (error) {
-    showMessage(stateForError(error));
+    const state = stateForError(error);
+    if (!STATES[state].retry) pendingToken = null;
+    showMessage(state);
   }
 }
 
@@ -272,6 +275,7 @@ function safeContact(url) {
 async function loadGallery() {
   const data = await api.get('/gallery');
   gallery = normalizeGallery(data);
+  if (!renderExpiry()) return;
   renderGallery();
   show('gallery');
   announce('Sua sala está pronta. ' + plural(gallery.films.length, 'filme disponível', 'filmes disponíveis') + '.');
@@ -312,7 +316,6 @@ function renderGallery() {
   ];
   setChildren($('#event-slate'), slate.map(([dt, dd]) => h('div', {}, h('dt', {}, dt), h('dd', {}, dd))));
 
-  renderExpiry();
   renderReels();
   renderArchive(archive);
   setContact(gallery.contact);
@@ -326,7 +329,7 @@ function renderExpiry() {
   const chip = $('#expiry-chip');
   const days = daysUntil(gallery.event.expiresAt);
   clearTimeout(expiryTimer);
-  if (days === null) { chip.hidden = true; return; }
+  if (days === null) { chip.hidden = true; return true; }
   chip.hidden = false;
   chip.dataset.level = days <= 3 ? 'critical' : days <= 7 ? 'warn' : 'ok';
   const label = days <= 1 ? 'Último dia de acesso' : days <= 7 ? `Expira em ${days} dias` : 'Disponível até ' + formatDate(gallery.event.expiresAt, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -335,8 +338,15 @@ function renderExpiry() {
 
   // Encerra a sala quando o prazo passar com a página aberta.
   const ms = parseDate(gallery.event.expiresAt).getTime() - Date.now();
-  if (ms <= 0) return showMessage('expired');
-  if (ms < 2 ** 31 - 1) expiryTimer = setTimeout(() => { stopPlayer(); showMessage('expired'); }, ms);
+  if (ms <= 0) {
+    stopPlayer();
+    activeArchive?.abort(new DOMException('Acesso expirado', 'AbortError'));
+    showMessage('expired');
+    return false;
+  }
+  // Prazos de 90 dias excedem o limite de um único setTimeout.
+  expiryTimer = setTimeout(renderExpiry, Math.min(ms, 86400000));
+  return true;
 }
 
 function renderReels() {
@@ -388,7 +398,7 @@ function downloadButton(film, extra = '') {
     href: fileUrl(original.id, 'download'),
     download: original.filename || '',
     rel: 'noopener',
-    'aria-label': `Baixar original de ${film.title} (${formatBytes(original.size)})`
+    'aria-label': `Baixar original ${formatBytes(original.size)} · ${film.title}`
   }, icon('download'), 'Baixar original', h('span', { class: 'btn-size' }, formatBytes(original.size)));
   link.addEventListener('click', event => guardLargeDownload(event, link, original.size, film.title));
   return link;
@@ -434,7 +444,8 @@ function play(film) {
     return;
   }
   const src = fileUrl(film.web.id, 'play');
-  if (video.getAttribute('src') !== src) video.src = src;
+  hidePlayerError();
+  if (video.getAttribute('src') !== src || video.error) video.src = src;
   $('#player-start').hidden = true;
   video.focus({ preventScroll: true });
   const attempt = video.play();
@@ -464,15 +475,19 @@ function hidePlayerError() { $('#player-error').hidden = true; }
 async function onVideoError() {
   const video = $('#player');
   if (!video.getAttribute('src') || !current) return;
+  const failedFilm = current;
   // A falha pode ser sessão expirada/revogada: confirmamos antes de culpar a conexão.
   try {
     await api.get('/session');
   } catch (error) {
+    if (current !== failedFilm || !video.error || document.body.dataset.view !== 'gallery') return;
     if (error.code !== 'network_error' && error.code !== 'timeout') {
+      clearTimeout(expiryTimer);
       stopPlayer();
       return showMessage(stateForError(error));
     }
   }
+  if (current !== failedFilm || !video.error || document.body.dataset.view !== 'gallery') return;
   const box = $('#player-error');
   box.querySelector('p').textContent = 'Não foi possível reproduzir este filme agora. Verifique sua conexão — ou baixe o original para assistir sem internet.';
   box.hidden = false;
