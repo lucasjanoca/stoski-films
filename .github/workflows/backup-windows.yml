@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: backup-windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   backup:
     runs-on: windows-latest
@@ -26,6 +29,7 @@ jobs:
           Get-Service postgresql* | ForEach-Object { Stop-Service $_ -Force -ErrorAction SilentlyContinue; sc.exe delete $_.Name | Out-Null }
           Remove-Item "$env:ProgramFiles\PostgreSQL" -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item 'HKLM:\SOFTWARE\PostgreSQL*' -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { $_.GetValue('DisplayName') -like 'PostgreSQL*' } | Remove-Item -Recurse -Force
           $l = Select-String -Path supabase\backup\windows\Instalar-Backup.ps1 -Pattern "'--override', '([^']+)'"
           $a = $l.Matches[0].Groups[1].Value
           if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget ausente' }

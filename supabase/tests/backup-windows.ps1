@@ -16,7 +16,7 @@ $env:MSYS_NO_PATHCONV = '1'; & $ssl.FullName req -x509 -newkey rsa:2048 -nodes -
 Add-Content "$dados\postgresql.conf" "ssl=on`nlisten_addresses='127.0.0.1'`nport=5432"
 Set-Content "$dados\pg_hba.conf" "hostssl all postgres.yncspxfsvlqdnodlsosb 127.0.0.1/32 scram-sha-256`nhost all postgres 127.0.0.1/32 trust"
 Get-Service postgresql* -ErrorAction SilentlyContinue | Stop-Service -Force -ErrorAction SilentlyContinue
-Start-Process "$bin\pg_ctl.exe" -ArgumentList "-D `"$dados`" -l `"$w\pg.log`" -w start" -WindowStyle Hidden -Wait
+$pg = Start-Process "$bin\pg_ctl.exe" -PassThru -ArgumentList "-D `"$dados`" -l `"$w\pg.log`" -w start" -WindowStyle Hidden; $pg.WaitForExit(60000) | Out-Null # -Wait esperaria o servidor terminar
 Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 teste.pooler.supabase.com"
 $ErrorActionPreference = $erro
 $sql = { param($c, $b = 'postgres') Invoke-Programa "$bin\psql.exe" @('-h','127.0.0.1','-U','postgres','-d',$b,'-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-c',$c) 'sql' }
