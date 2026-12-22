@@ -17,6 +17,8 @@ export const UPLOAD = {
   concurrency: 4,       // partes enviadas em paralelo
   urlBatch: 16,         // URLs pré-assinadas pedidas por chamada
   maxAttempts: 5,       // tentativas por parte (falhas de rede/5xx)
+  offlineRetryMs: 30000,     // sem conexão: nova tentativa automática
+  completeTimeoutMs: 120000, // união das partes no R2
   pendingTtlDays: 7     // descarta registros locais de uploads interrompidos após N dias
 };
 
