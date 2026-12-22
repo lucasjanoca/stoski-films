@@ -13,7 +13,7 @@
   transition:transform .7s var(--ease),filter .7s var(--ease);
 }
 .work-card:hover .work-image,
-.work-card:focus .work-image{
+.work-card:focus-within .work-image{
   transform:scale(1.035);
   filter:saturate(1.03) contrast(1.04);
 }
@@ -29,6 +29,8 @@
   color:var(--accent-light);
   font-weight:500;
 }
+button.work-open{background:none;border:0;padding:0 0 4px;font-family:inherit;line-height:1.5;text-align:left;cursor:pointer}
+.work-open span{position:static}
 
 /* Hero real image */
 html{scroll-padding-top:84px}

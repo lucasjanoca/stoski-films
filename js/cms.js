@@ -174,10 +174,10 @@
       const play = video
         ? '<button class="work-play" type="button" data-video-project="' + escapeHtml(id) + '" aria-label="Assistir vídeo: ' + escapeHtml(item.title || 'Projeto Stoski Films') + '"><span aria-hidden="true">▶</span></button>'
         : '';
-      return '<article class="work-card' + large + ' reveal visible" tabindex="0" role="button" data-project="' + escapeHtml(id) + '" aria-label="Abrir história: ' + escapeHtml(item.title || '') + '">' +
+      return '<article class="work-card' + large + ' reveal visible" data-project="' + escapeHtml(id) + '">' +
         '<div class="media-placeholder ' + mediaClass + '"><img class="work-image" src="' + escapeHtml(image) + '" alt="' + escapeHtml(item.title || 'Projeto Stoski Films') + '" loading="lazy" decoding="async"><span>' + String(index + 1).padStart(2, '0') + '</span></div>' +
         play +
-        '<div class="work-meta"><p>' + escapeHtml(item.category || '') + '</p><h3>' + escapeHtml(item.title || '') + '</h3><span>' + escapeHtml(item.subtitle || '') + '</span><b class="work-open">Ver história ↗</b></div>' +
+        '<div class="work-meta"><p>' + escapeHtml(item.category || '') + '</p><h3>' + escapeHtml(item.title || '') + '</h3><span>' + escapeHtml(item.subtitle || '') + '</span><button type="button" class="work-open" aria-label="Ver história: ' + escapeHtml(item.title || '') + '">Ver história <span aria-hidden="true">↗</span></button></div>' +
       '</article>';
     }).join('');
   }
@@ -224,7 +224,9 @@
     if (body && about.text !== undefined) body.textContent = about.text;
     const img = q('.henrique-photo');
     if (img && about.image) {
-      img.src = safeUrl(about.image, img.src);
+      // O retrato padrão em PNG pesa 2 MB; a cópia WebP (66 KB) tem as mesmas dimensões.
+      const source = about.image === 'assets/media/henrique-retrato.png' ? 'assets/media/henrique-retrato.webp' : about.image;
+      img.src = safeUrl(source, img.src);
       img.alt = (about.name || 'Henrique Stoski') + ', ' + (about.role || 'Videomaker');
     }
     const caption = q('.about-portrait > p');

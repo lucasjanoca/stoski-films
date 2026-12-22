@@ -157,7 +157,7 @@ p{text-wrap:pretty}
   transition:transform .28s var(--ease),background .28s ease,opacity .28s ease;
 }
 .work-card:hover::after,
-.work-card:focus::after{
+.work-card:focus-within::after{
   transform:scale(1.08);
   background:rgba(201,168,106,.18);
   opacity:1;
