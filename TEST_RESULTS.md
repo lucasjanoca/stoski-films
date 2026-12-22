@@ -104,10 +104,16 @@ O corte repetido em 2,05 s de CPU indica Workers no plano gratuito. O plano não
 
 ### Banco, retenção e exclusão
 
-- `supabase/tests/delivery-db.sh`: **25/25** em Postgres local, com sessões concorrentes (40 palpites de PIN, corrida entre acerto e erros, revogação durante a espera, 30 reservas simultâneas de 50 GB).
+- `supabase/tests/delivery-db.sh`: **32/32** em Postgres local, incluindo reversão das duas migrações e restauração a partir de cópia, com sessões concorrentes (40 palpites de PIN, corrida entre acerto e erros, revogação durante a espera, 30 reservas simultâneas de 50 GB).
 - Homologação real: o cron do Worker existente apagou do R2 um arquivo de entrega vencida e, com prazo zero só para o teste, os metadados do cliente. A entrega vigente e seu arquivo permaneceram. Prazo devolvido a desligado e dados sintéticos removidos.
 - Produção, somente leitura: nenhum filme vencido pendente e nenhum envio preso.
 
 ### Não testado
 
-- Upload de 50 GB pelo painel até o R2, workflow do GitHub nesta branch (só roda com o PR aberto), login Google e TOTP com pessoa real, seletor nativo no Chrome e no Edge, console do Google Auth Platform e disco realmente cheio (só simulado).
+- Upload de 50 GB pelo painel até o R2, seletor nativo no Chrome e no Edge e disco realmente cheio (só simulado).
+
+### Revisão final — PR #13
+
+- GitHub Actions aprovado no commit `ca5886c`: inclui 33 testes de navegador, 15 de Node, banco e transferências locais.
+- Login Google + TOTP real dos dois proprietários confirmado pelas sessões registradas em produção.
+- Produção: nenhum envio em andamento; Worker sem erros de 18 a 22/12; bucket sem acesso público.

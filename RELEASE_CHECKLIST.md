@@ -23,7 +23,8 @@ Atualizado em 21/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Painel publica via RPC `stoski_publish` com revisão esperada (commit `fa57527`); deploy e quality check aprovados; versão nova conferida no site.
 - [x] MFA obrigatório habilitado em `private.stoski_security` após o deploy. Testes SQL com claims simulados para ambos os proprietários: AAL1 rejeitado, AAL2 autorizado, revisão incorreta retorna conflito sem mudar o conteúdo; UPDATE direto indisponível. Painel carregado normalmente após habilitação.
 - [x] Política de Privacidade publicada e acessível: https://infotech-io.com.br/privacidade/ (site institucional; inclui InfoTech Identity e Stoski Films).
-- [ ] Google OAuth: conferir Branding e status de publicação no Google Auth Platform, registrar a URL da política e publicar em produção, mantendo somente o escopo de identidade necessário. Console retornou HTTP 403 no navegador de trabalho; alteração não realizada.
+- [x] Google OAuth conferido em 21/12 (somente leitura): status **Testando**, com Lucas e Henrique como usuários de teste; nenhum escopo sensível ou restrito. Funciona para os dois; publicar não é requisito para o lançamento.
+- [x] Login Google + TOTP usado de verdade em produção por Henrique (18/12) e Lucas (17 e 18/12): sessões `aal2`, métodos `oauth+totp`.
 - [ ] Proteção nativa contra senhas vazadas: permanece indisponível no plano Free; Lucas optou por manter o Free e reforçar o MFA. Não atualizar o plano nem alterar configurações globais de autenticação de outros sistemas.
 
 ## Homologação isolada — 18/12/2026
@@ -65,8 +66,8 @@ Precisa de autorização separada (banco de produção, já aplicada e testada e
 
 Precisa do Henrique ou do Lucas:
 
-- [ ] Google Auth Platform: conferir Branding, registrar https://infotech-io.com.br/privacidade/, manter só `openid`, `email` e `profile`, publicar o app.
-- [ ] Vídeos autorizados para os três projetos do portfólio (Histórias a dois, Presença, Movimento), confirmação do filme em destaque e uma imagem real de evento.
+- [ ] Google Auth Platform (opcional para o lançamento, afeta os outros sistemas InfoTech): preencher página inicial `https://infotech-io.com.br`, política `https://infotech-io.com.br/privacidade/`, domínio autorizado `infotech-io.com.br` e publicar. Não enviar logotipo, para não exigir verificação.
+- [ ] **Antes de divulgar comercialmente:** trocar ou retirar os três vídeos do portfólio, que são de terceiros: "Histórias a dois" (Kayode Fabunmi), "Presença" (festival Brutal Assault) e "Movimento" (Blender Studio). O filme em destaque é do canal Stoski films. Falta também uma imagem real de evento.
 - [ ] Seletor nativo de salvamento do ZIP em Chrome e Edge reais (exige clique humano).
 - [ ] Revisar os títulos da página Serviços: hoje "Completão / Vídeo na íntegra / Completo.".
 
@@ -97,6 +98,8 @@ from public.stoski_delivery_files f join public.stoski_delivery_events e on e.id
 
 ## Plano de rollback
 
+Roteiro completo, critérios e ordem em `docs/PUBLICACAO.md`. Resumo:
+
 1. Site: `git revert -m 1 <merge>` na `main`; o GitHub Pages republica em poucos minutos. Não há mudança de contrato com o Worker, então a versão anterior volta a funcionar sem outro ajuste.
-2. Banco (se a migração for aplicada): instruções de reversão no fim de cada arquivo. Aplicá-las não apaga nada. Depois de ligar a retenção, os metadados já apagados não voltam.
+2. Banco (se a migração for aplicada): scripts testados em `supabase/rollback/`. Aplicá-las não apaga nada. Depois de ligar a retenção, os metadados já apagados não voltam.
 3. Worker: não foi alterado. Produção segue na versão `c31eea47`.

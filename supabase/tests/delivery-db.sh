@@ -31,6 +31,13 @@ insert into stoski_delivery_events(id,client_id,title) values('00000000-0000-400
 insert into stoski_delivery_links(id,event_id,token_hash,pin_hash,expires_at) values('00000000-0000-4000-8000-0000000000f1','00000000-0000-4000-8000-0000000000e2',repeat('1',64),repeat('a',64),now()+interval '1 day');
 insert into stoski_delivery_sessions select md5(i::text)||md5(i::text),'00000000-0000-4000-8000-0000000000f1',false,now()+interval '10 min' from generate_series(1,200) i;
 SQL
+cp "$HERE"/backup/*.sql "$D/m/"; chmod a+r "$D"/m/*
+# Cópia feita no esquema ANTIGO, como será em produção, e restaurada no novo ao final
+q -c "insert into stoski_delivery_films(event_id,title) select id,title from stoski_delivery_events; insert into stoski_delivery_files(event_id,film_id,kind,name,mime,object_key,bytes,state) select event_id,id,'original','v.mov','video/quicktime','k/'||id,10,'ready' from stoski_delivery_films where title='viva'; insert into stoski_delivery_audit(event_id,action) select id,'backup' from stoski_delivery_events"
+q -f "$D/m/export.sql" >"$D/copia.json"
+SUMS="select md5(string_agg(x,'|' order by x)) from (select 'c'||id||name||coalesce(email,'') x from stoski_delivery_clients union all select 'e'||id||title||expires_at from stoski_delivery_events union all select 'f'||id||event_id||title from stoski_delivery_films union all select 'a'||id||object_key||bytes||state from stoski_delivery_files union all select 'l'||id||token_hash||coalesce(pin_hash,'')||expires_at from stoski_delivery_links union all select 'u'||id||action from stoski_delivery_audit) s"
+BEFORE="$(q -c "$SUMS")"
+q -c "delete from stoski_delivery_audit; delete from stoski_delivery_files; delete from stoski_delivery_films"
 for m in "$D"/m/20261217224314*.sql "$D"/m/20261221001200*.sql "$D"/m/20261221233000*.sql "$D"/m/20261222003000*.sql; do q -f "$m"; done
 for m in "$D"/m/20261221233000*.sql "$D"/m/20261222003000*.sql; do q -f "$m"; done 2>/dev/null; echo "ok - migrações aplicam e reaplicam"
 
@@ -81,4 +88,19 @@ is "cliente da entrega removida também sai" "$(q -c "select string_agg(name,','
 q -c "delete from stoski_delivery_files; select stoski_delivery_cleanup_metadata()" >/dev/null
 is "sem arquivos, a entrega sai por completo" "$(q -c "select (select count(*) from stoski_delivery_events)+(select count(*) from stoski_delivery_clients)+(select count(*) from stoski_delivery_links)+(select count(*) from stoski_delivery_films)")" 0
 is "auditoria preservada sem vínculo" "$(q -c "select count(*) filter (where event_id is null) from stoski_delivery_audit")" 2
+# Reversão: volta exatamente às funções que estavam em produção e as migrações podem ser reaplicadas
+cp "$HERE"/rollback/*.sql "$D/m/"; chmod a+r "$D"/m/*
+q -c "insert into stoski_delivery_clients(name) values('preservado')"
+q -f "$D/m/20261222003000_down.sql"; q -f "$D/m/20261221233000_down.sql"
+sum() { q -c "select md5(rtrim(pg_get_functiondef(p.oid),E'\\n')) from pg_proc p where proname='$1'"; }
+is "reversão restaura cleanup_files" "$(sum stoski_delivery_cleanup_files)" 999221741e5a55fb11db48c120361db7
+is "reversão restaura cleanup_metadata" "$(sum stoski_delivery_cleanup_metadata)" 5e39e142ba1a044859bc714e08ccdb31
+is "reversão restaura verify" "$(sum stoski_delivery_verify)" 0f254570b59784533c7284ebf5cfdbb5
+is "reversão remove o gatilho e volta a 24 h" "$(q -c "select (select count(*) from pg_trigger where tgname='stoski_delivery_mark_closed')||' '||column_default from information_schema.columns where table_name='stoski_delivery_files' and column_name='expires_at'")" "0 (now() + '24:00:00'::interval)"
+is "reversão preserva os dados" "$(q -c "select count(*) from stoski_delivery_clients where name='preservado'")" 1
+q -f "$D"/m/20261221233000_stoski*.sql; q -f "$D"/m/20261222003000_stoski*.sql; echo "ok - migrações reaplicam depois da reversão"
+# Recuperação completa a partir da cópia
+q -c "truncate stoski_delivery_audit,stoski_delivery_sessions,stoski_delivery_links,stoski_delivery_files,stoski_delivery_films,stoski_delivery_events,stoski_delivery_clients"
+{ echo "create temp table copia(j jsonb); insert into copia values (\$cp\$$(cat "$D/copia.json")\$cp\$);"; cat "$D/m/restore.sql"; echo "delete from pg_temp.copia;"; } | q
+is "cópia restaura clientes, entregas, filmes, arquivos, links e auditoria" "$(q -c "$SUMS")" "$BEFORE"
 echo "TODOS OS TESTES DE BANCO PASSARAM"
