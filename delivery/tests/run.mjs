@@ -234,6 +234,40 @@ async function clientTests() {
     ],
     archive: {enabled:false,size_bytes:complete?7:8,file_count:2}
   });
+  await test('download individual sem ZIP: dois originais do mesmo filme no celular', async () => {
+    const page = await newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+    const data = localZipFixture();
+    await clientApi(page, { 'GET /session': () => ok({ status: 'active' }), 'GET /gallery': () => ok(data) });
+    await page.goto(BASE + '/delivery/');
+    await page.waitForSelector('#view-gallery:not([hidden])');
+    assert(await page.isHidden('#archive'), 'sem suporte a ZIP local');
+    eq(await page.locator('.reel').count(), 1, 'mantém o agrupamento do filme');
+    for (const selector of ['.reel-actions', '#now-actions']) {
+      const links = page.locator(selector + ' a[download]');
+      eq(await links.count(), 2, 'originais acessíveis em ' + selector);
+      for (const f of data.files) {
+        const link = page.locator(selector + ' a[download="' + f.name + '"]:visible');
+        eq(await link.getAttribute('href'), API + '/files/' + f.id + '/download', 'arquivo vinculado');
+      }
+    }
+    await noOverflow(page);
+    await close(page);
+  });
+  await test('versões em processamento não ocultam o vídeo e o original já disponíveis', async () => {
+    const page = await newPage();
+    const data = localZipFixture();
+    data.files[1].state = 'uploading';
+    data.files.push({ id: 'w1', filmId: 'film-a', kind: 'web', state: 'ready' },
+                    { id: 'w2', filmId: 'film-a', kind: 'web', state: 'uploading' });
+    await clientApi(page, { 'GET /session': () => ok({ status: 'active' }), 'GET /gallery': () => ok(data) });
+    await page.goto(BASE + '/delivery/');
+    await page.waitForSelector('#view-gallery:not([hidden])');
+    assert(await page.isEnabled('#player-start'), 'versão web pronta continua disponível');
+    eq(await page.locator('.reel-actions a').count(), 1, 'só o original disponível');
+    eq(await page.getAttribute('.reel-actions a', 'download'), 'A.mp4', 'original pronto');
+    await close(page);
+  });
   await test('ZIP64 local salva todos os originais, inclusive dois do mesmo filme, sem endpoint /archive', async () => {
     const page = await newPage();
     await page.addInitScript(() => {
@@ -585,6 +619,37 @@ async function adminTests() {
     await page.click('#confirm-ok');
     await page.waitForFunction(() => !document.querySelector('.upload'), null, { timeout: 5000 });
     assert(db.calls.some(c => c.key === 'POST /admin/uploads/u1/abort'), 'abort chamado');
+    await close(page);
+  });
+
+  await test('cancelamento sem confirmação do servidor preserva o envio para nova tentativa', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    db.putDelay = { 1: 4000 };
+    let attempts = 0;
+    await adminApi(page, db, { 'POST /admin/uploads/u1/abort': () => ++attempts < 3 ? fail(503, 'TEMPORARY') : ok({ aborted: true }) });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.setInputFiles('#file-input-ev1', file('Filme.mp4', 1));
+    await page.click('.upload .upload-actions .btn-gold');
+    await page.waitForSelector('.upload[data-state=uploading]');
+    const pending = () => page.evaluate(() => JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1') || '[]').length);
+    const discard = async selector => {
+      await page.click(selector);
+      const response = page.waitForResponse(r => r.url().endsWith('/uploads/u1/abort'));
+      await page.click('#confirm-ok');
+      await (await response).finished();
+      await page.waitForFunction(() => document.querySelector('.msg-error, #toasts > *') ||
+        !JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1') || '[]').length);
+    };
+    await discard('.upload button:has-text("Cancelar")');
+    eq(await pending(), 1, 'preserva registro após falha ao cancelar');
+    await page.reload();
+    await discard('.pending button:has-text("Descartar")');
+    eq(await pending(), 1, 'preserva registro após falha ao descartar');
+    await discard('.pending button:has-text("Descartar")');
+    await page.waitForSelector('.pending', { state: 'detached' });
+    eq(await pending(), 0, 'remove só depois de confirmar');
+    eq(attempts, 3, 'uma chamada por confirmação');
     await close(page);
   });
 

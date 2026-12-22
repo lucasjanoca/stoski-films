@@ -6,7 +6,7 @@ import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core
 import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js?v=20261217-homologado';
 import { createAdminAuth, createDemoAuth } from './auth.js?v=20261221-retomada';
 import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261221-retomada';
-import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-audit';
+import { MultipartUpload, pendingStore, discardUpload, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-cancelamento';
 import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261221-retomada';
 
 let api;
@@ -738,8 +738,13 @@ function renderPending(ev, wrap, queue) {
         h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => picker.click() }, icon('resume'), 'Retomar'),
         h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: async () => {
           if (!await confirmAction({ title: 'Descartar envio interrompido?', text: `As partes já enviadas de "${entry.name}" serão apagadas.`, ok: 'Descartar' })) return;
-          try { await api.post('/admin/uploads/' + encodeURIComponent(entry.uploadId) + '/abort', {}); } catch (_) {}
-          pendingStore.remove(entry.uploadId); li.remove();
+          const buttons = li.querySelectorAll('button');
+          for (const button of buttons) button.disabled = true;
+          if (await discardUpload(api, entry.uploadId)) li.remove();
+          else {
+            for (const button of buttons) button.disabled = false;
+            toast('O servidor não confirmou o descarte. Tente descartar novamente.', 'error');
+          }
         } }, 'Descartar')),
       picker);
     picker.addEventListener('change', () => {
@@ -862,7 +867,8 @@ function startUpload(ev, item) {
 
 const STATE_LABEL = {
   idle: 'Na fila', checking: 'Preparando envio…', uploading: 'Enviando', paused: 'Pausado', offline: 'Sem conexão — retoma sozinho quando a internet voltar',
-  completing: 'Finalizando…', completed: 'Concluído', canceled: 'Cancelado', error: 'Interrompido'
+  completing: 'Finalizando…', completed: 'Concluído', canceled: 'Cancelado', error: 'Interrompido',
+  canceling: 'Cancelando…', cancel_failed: 'Cancelamento pendente'
 };
 
 function renderUploadProgress(ev, item, snap) {
@@ -884,10 +890,10 @@ function renderUploadProgress(ev, item, snap) {
   const u = item.upload;
   if (['uploading', 'offline'].includes(snap.state)) actions.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => u.pause() }, icon('pause'), 'Pausar'));
   if (['paused', 'error'].includes(snap.state)) actions.push(h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => u.resume() }, icon('resume'), 'Retomar'));
-  if (!['completed', 'canceled', 'completing'].includes(snap.state)) {
+  if (!['completed', 'canceled', 'completing', 'canceling'].includes(snap.state)) {
     actions.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: async () => {
       const ok = await confirmAction({ title: 'Cancelar envio?', text: `As partes já enviadas de "${item.file.name}" serão descartadas. Será preciso começar do zero.`, ok: 'Cancelar envio' });
-      if (ok) { await u.cancel(); removeItem(ev, item); setTimeout(() => li.remove(), 600); }
+      if (ok && await u.cancel()) { removeItem(ev, item); setTimeout(() => item.el?.remove(), 600); }
     } }, 'Cancelar'));
   }
 
@@ -897,7 +903,7 @@ function renderUploadProgress(ev, item, snap) {
       h('span', { class: 'upload-pct', 'aria-hidden': 'true' }, snap.state === 'completed' ? icon('check') : pct + '%')),
     progress,
     h('p', { class: 'upload-detail' }, h('span', { class: 'upload-state' }, STATE_LABEL[snap.state] || snap.state), details ? ' · ' + details : ''),
-    snap.state === 'error' ? h('p', { class: 'msg msg-error', role: 'alert' }, icon('alert'), UPLOAD_ERRORS[snap.error] || errorText({ code: snap.error })) : null,
+    ['error', 'cancel_failed'].includes(snap.state) ? h('p', { class: 'msg msg-error', role: 'alert' }, icon('alert'), UPLOAD_ERRORS[snap.error] || errorText({ code: snap.error })) : null,
     actions.length ? h('div', { class: 'upload-actions' }, actions) : null);
 }
 

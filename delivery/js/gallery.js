@@ -219,20 +219,22 @@ export function normalizeGallery(data = {}) {
       order: Number.isFinite(film.order) ? film.order : index,
       poster: film.poster_url || '',
       web: normalizeFile(film.web),
-      original: normalizeFile(film.original)
+      originals: [normalizeFile(film.original)].filter(file => file?.available)
     }));
   } else if (Array.isArray(data.files)) {
     const groups = new Map();
     data.files.forEach((file, index) => {
       const key = String(file.film_id ?? file.title ?? file.id);
       if (!groups.has(key)) {
-        groups.set(key, { id: key, title: file.title || `Filme ${groups.size + 1}`, subtitle: file.description || '', duration: 0, order: file.order ?? index, poster: '', web: null, original: null });
+        groups.set(key, { id: key, title: file.title || `Filme ${groups.size + 1}`, subtitle: file.description || '', duration: 0, order: file.order ?? index, poster: '', web: null, originals: [] });
       }
       const film = groups.get(key);
       film.duration = film.duration || Number(file.duration_seconds) || 0;
       film.poster = film.poster || file.poster_url || '';
-      if (file.kind === 'web') film.web = normalizeFile(file);
-      else film.original = normalizeFile(file);
+      const media = normalizeFile(file);
+      if (file.kind === 'web') {
+        if (media?.available || !film.web) film.web = media;
+      } else if (media?.available) film.originals.push(media);
     });
     films = [...groups.values()];
   }
@@ -240,7 +242,7 @@ export function normalizeGallery(data = {}) {
   const archive = data.archive || {};
   const originals = Array.isArray(data.files)
     ? data.files.filter(file => file.kind === 'original').map(normalizeFile).filter(file => file?.available)
-    : films.map(film => film.original).filter(file => file?.available);
+    : films.flatMap(film => film.originals);
   const originalBytes = originals.reduce((sum, file) => sum + file.size, 0);
   const completeArchive = Number(archive.file_count) === originals.length &&
     Number(archive.size_bytes) === originalBytes && isZip64Eligible(originals);
@@ -257,8 +259,8 @@ export function normalizeGallery(data = {}) {
     films,
     archive: {
       enabled: archive.enabled === true,
-      size: Number(archive.size_bytes) || films.reduce((sum, f) => sum + (f.original?.size || 0), 0),
-      count: Number(archive.file_count) || films.filter(f => f.original).length,
+      size: Number(archive.size_bytes) || originalBytes,
+      count: Number(archive.file_count) || originals.length,
       localFiles: completeArchive ? originals : []
     },
     contact: safeContact(data.contact?.whatsapp_url)
@@ -370,12 +372,13 @@ function renderReels() {
 
     const meta = [];
     if (film.duration) meta.push(formatDuration(film.duration));
-    if (film.original?.size) meta.push('Original ' + formatBytes(film.original.size));
+    if (film.originals.length > 1) meta.push(film.originals.length + ' originais');
+    else if (film.originals[0]?.size) meta.push('Original ' + formatBytes(film.originals[0].size));
     if (!canPlay) meta.push('Versão para tela em preparação');
 
     const actions = h('div', { class: 'reel-actions' },
       canPlay ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => selectFilm(film, { autoplay: true, scroll: true }) }, icon('play'), 'Assistir') : null,
-      downloadButton(film, 'btn-small'));
+      downloadButtons(film, 'btn-small'));
 
     list.append(h('li', { class: 'reel', dataset: { film: film.id } },
       poster,
@@ -388,20 +391,23 @@ function renderReels() {
   });
 }
 
-function downloadButton(film, extra = '') {
-  const original = film.original;
-  if (!original?.available) {
+function downloadButtons(film, extra = '') {
+  if (!film.originals.length) {
     return h('span', { class: 'btn btn-quiet ' + extra, 'aria-disabled': 'true' }, 'Original em preparação');
   }
-  const link = h('a', {
-    class: 'btn btn-primary ' + extra,
-    href: fileUrl(original.id, 'download'),
-    download: original.filename || '',
-    rel: 'noopener',
-    'aria-label': `Baixar original ${formatBytes(original.size)} · ${film.title}`
-  }, icon('download'), 'Baixar original', h('span', { class: 'btn-size' }, formatBytes(original.size)));
-  link.addEventListener('click', event => guardLargeDownload(event, link, original.size, film.title));
-  return link;
+  return film.originals.map((original, index) => {
+    const label = film.originals.length > 1 ? 'Baixar original ' + (index + 1) : 'Baixar original';
+    const link = h('a', {
+      class: 'btn btn-primary ' + extra,
+      href: fileUrl(original.id, 'download'),
+      download: original.filename || '',
+      title: original.filename || undefined,
+      rel: 'noopener',
+      'aria-label': `${label} ${formatBytes(original.size)} · ${film.title}`
+    }, icon('download'), label, h('span', { class: 'btn-size' }, formatBytes(original.size)));
+    link.addEventListener('click', event => guardLargeDownload(event, link, original.size, film.title));
+    return link;
+  });
 }
 
 /* ---------- Player ---------- */
@@ -416,7 +422,7 @@ function selectFilm(film, { autoplay = false, scroll = false } = {}) {
   $('#now-title').textContent = film.title;
   const meta = [film.subtitle, film.duration ? formatDuration(film.duration) : '', film.web?.available ? 'Versão otimizada para tela' : ''].filter(Boolean);
   $('#now-meta').textContent = meta.join(' · ');
-  setChildren($('#now-actions'), downloadButton(film));
+  setChildren($('#now-actions'), downloadButtons(film));
 
   stopPlayer();
   video.poster = film.poster || gallery.event.cover || '';

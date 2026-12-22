@@ -160,6 +160,33 @@ test('resume walks every page of server parts: 2.970 of 2.975 parts are not sent
   assert.ok(pages >= 30);
 });
 
+test('cancelamento durante a reserva aguarda o ID e permite repetir somente o descarte', async () => {
+  const init = Promise.withResolvers();
+  const calls = [];
+  const up = new MultipartUpload({
+    file: { ...tiny, size: 8 }, eventId: 'race', kind: 'original',
+    api: { post: async path => {
+      calls.push(path);
+      if (path.endsWith('/init')) return init.promise;
+      if (calls.length === 2) throw new PartError('network_error');
+      return { aborted: true };
+    } }
+  });
+  const started = up.start();
+  const canceled = up.cancel();
+  init.resolve({ upload_id: 'race1', part_size_bytes: REAL_PART });
+  await started;
+  const confirmed = await canceled;
+  assert.equal(pendingStore.forEvent('race').length, 1, 'reserva continua registrada se o descarte falhou');
+  assert.equal(up.state, 'cancel_failed');
+  assert.equal(confirmed, false);
+  await up.start();
+  assert.equal(await up.cancel(), true);
+  assert.equal(up.state, 'canceled');
+  assert.equal(pendingStore.forEvent('race').length, 0);
+  assert.deepEqual(calls, ['/admin/uploads/init', '/admin/uploads/race1/abort', '/admin/uploads/race1/abort']);
+});
+
 test('xhrPut with an already aborted signal rejects instead of hanging', async () => {
   globalThis.XMLHttpRequest = class { upload = {}; open() {} setRequestHeader() {} abort() {} send() { throw new Error('must not send'); } };
   const c = new AbortController(); c.abort();
