@@ -10,7 +10,7 @@ Atualizado em 22/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Sala de Cinema: telão, tela cheia pelo player, celular e computador, download original, estados de acesso negado.
 - [x] Sala de Cinema: contato no Instagram oficial (@stoski_films) em nova aba; seção de ZIP oculta quando indisponível; dicas recolhidas.
 - [x] Limites: 500 GB no total e 50 GB por arquivo.
-- [x] Prazo: o Henrique escolhe a validade de cada entrega (90 dias por padrão). **Hoje, em produção, os filmes são apagados logo após o vencimento**; a retenção de 30 dias abaixo muda isso quando for publicada.
+- [x] Prazo: o Henrique escolhe a validade de cada entrega (90 dias por padrão). Depois do vencimento, os arquivos ficam mais 30 dias em retenção e então são excluídos.
 - [x] Teste real ponta a ponta em produção (ver `TEST_RESULTS.md`).
 - [x] 28/28 testes automatizados (API simulada; não equivalem a um teste de arquivo de 50 GB).
 - [x] Versão candidata publicada na `main` (referência `d6577cc`); deploy e verificação de qualidade concluídos.
@@ -86,7 +86,7 @@ Regra: vence o prazo escolhido → o cliente perde o acesso na hora → os arqui
 - [x] Worker: exclusão por entrega, com confirmação, reserva, novas tentativas, auditoria e varredura diária de objetos sem registro.
 - [x] Painel: cinco situações, datas, dias restantes, espaço, reativação e avisos.
 - [x] Homologação: banco e Worker publicados e ensaiados com R2 real (ver `TEST_RESULTS.md`).
-- [ ] **Autorização** para produção, na ordem banco → Worker → site.
+- [x] Produção: migração aplicada e Worker `7e1bfad6` publicado em 22/12/2026, com autorização do Lucas. O site entra com o merge deste PR.
 - [ ] Política de Privacidade publicada em infotech-io.com.br: trocar o prazo das entregas pelo texto de `docs/politica-de-privacidade-infotech.md`.
 
 ## Revisão das migrações

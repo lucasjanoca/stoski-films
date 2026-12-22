@@ -6,7 +6,7 @@
 
 - Uma cópia por semana e antes de mudanças em produção. Faça a primeira execução manual, sem uploads ou migrações em andamento.
 - Guarde o backup criptografado em duas mídias privadas; a chave privada de recuperação deve ter cópia separada e protegida. Não envie arquivos para o GitHub, chat, e-mail ou pastas públicas.
-- Não apague cópias automaticamente. Revise a retenção com Lucas e Henrique conforme a necessidade do negócio. A retenção automática dos dados de entrega no Supabase permanece desativada.
+- Não apague cópias automaticamente. Revise a retenção com Lucas e Henrique conforme a necessidade do negócio. A exclusão automática de nome e e-mail dos clientes permanece desativada.
 
 ## Preparação única no computador de Lucas (Windows)
 

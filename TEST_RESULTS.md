@@ -165,6 +165,23 @@ Funções do banco e módulo do Worker com hash idêntico ao testado. Oito entre
 
 Sessão já aberta na sala privada: 200 antes do vencimento; 401 em sala, sessão, ZIP e download logo depois; 200 ao reativar.
 
-A exclusão que havia falhado foi concluída às 04:42 UTC pelo Worker final, na segunda tentativa, sem ação manual sobre os arquivos (os 50 minutos de espera foram adiantados no banco para não aguardar o próximo ciclo). Depois disso, cron devolvido ao minuto 27, invólucro removido e bucket de homologação esvaziado. As linhas sintéticas do banco de homologação (um cliente e oito entregas) ainda aguardam confirmação para serem apagadas.
+A exclusão que havia falhado foi concluída às 04:42 UTC pelo Worker final, na segunda tentativa, sem ação manual sobre os arquivos (os 50 minutos de espera foram adiantados no banco para não aguardar o próximo ciclo). Depois disso, cron devolvido ao minuto 27, invólucro removido e bucket de homologação esvaziado. As linhas sintéticas do banco de homologação foram apagadas às 05:00 UTC: tudo zerado.
 
 Não testado com pessoa: telas novas do painel com login real de proprietário (AAL2), que dependem da publicação.
+
+### Produção — 22/12/2026, a partir de 05:00 UTC
+
+Uma entrega sintética isolada, no painel real com login Google e autenticador (AAL2):
+
+| Etapa | Resultado |
+| --- | --- |
+| Banco | 10 funções com hash idêntico ao testado; 4 entregas, 1 vídeo, 10 links e 56 registros preservados; nenhuma entrega real na fila de exclusão |
+| Worker | hash do módulo conferido; configuração idêntica à versão anterior |
+| Criar entrega com prazo de 15 dias e enviar vídeo web (95 KB) e original (12,6 MB) | concluído |
+| Link com PIN: errado / certo | recusado / sala aberta |
+| Reprodução, download dos dois arquivos | vídeo tocou; SHA-256 idêntico |
+| `Range` válido, fora do arquivo, arquivo de outra entrega, caminho manipulado | 206, 416, 404, 400 |
+| Vencimento com a sala aberta | 401 em sala, sessão, ZIP, reprodução e download |
+| Reativar pelo painel | acesso volta |
+| Revogar | 401 imediato, link inutilizado |
+| 29 dias e 21 horas (transação desfeita) | não entra na exclusão; tentativa forçada recusada pelo banco |
