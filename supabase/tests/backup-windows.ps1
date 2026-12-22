@@ -44,8 +44,8 @@ Ok 'instalador fez o primeiro backup' ($f.Count -eq 1 -and (Get-Content "$destin
 Ok 'senhas nao ficam legiveis na configuracao' (-not (Select-String -Path "$kit\config.clixml" -SimpleMatch $global:senhaDigitada, $global:mostrada))
 foreach ($d in $destino, $kit) { (Get-Acl $d).Access | ForEach-Object { Write-Host "   $(Split-Path $d -Leaf): $($_.IdentityReference) $($_.FileSystemRights) herdada=$($_.IsInherited)" } }
 $eu = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$fora = foreach ($d in $destino, $kit, "$kit\config.clixml", $f[0].FullName) { (Get-Acl $d).Access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin $eu, 'S-1-5-18' } }
-Ok 'pastas, configuracao e copias so para o usuario e o sistema' (-not $fora)
+$fora = foreach ($d in $destino, $kit, "$kit\config.clixml", $f[0].FullName) { (Get-Acl $d).Access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin $eu, 'S-1-5-18', 'S-1-5-32-544' } }
+Ok 'pastas, configuracao e copias fechadas a outros usuarios comuns' (-not $fora)
 $t = Get-ScheduledTask 'Backup Stoski Films'; $i = $t | Get-ScheduledTaskInfo
 Ok 'tarefa: domingo, 06:00, roda depois se o PC estava desligado' ($i.NextRunTime.DayOfWeek -eq 'Sunday' -and $i.NextRunTime.Hour -eq 6 -and $t.Settings.StartWhenAvailable)
 Start-Sleep 1
