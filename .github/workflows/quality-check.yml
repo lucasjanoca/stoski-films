@@ -69,6 +69,9 @@ jobs:
           ZIP64_SPARSE: '1'
         run: node --test delivery/tests/zip64.mjs delivery/tests/large-upload.mjs
 
+      - name: Delivery database migrations and concurrency
+        run: bash supabase/tests/delivery-db.sh
+
       - name: Browser regression and real local transfers
         shell: bash
         run: |
