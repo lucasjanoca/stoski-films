@@ -85,6 +85,29 @@ Cancelamento: chama `abort`, remove o registro local e o envio some do servidor.
 - Produção, somente leitura: rotas administrativas e de arquivos sem sessão retornam 401; JWT forjado e token inválido recusados; HSTS, `nosniff` e `X-Frame-Options: SAMEORIGIN` presentes; bucket sem domínio público; CORS do R2 restrito ao site; MFA obrigatório ativo; tabelas de entregas sem acesso para `anon` e `authenticated`.
 - Todas as páginas em 1366 px e iPhone 13, com o conteúdo publicado: sem rolagem horizontal, erros de console ou violações axe (WCAG 2.1 A/AA), exceto rótulos de botões da Sala de Cinema que não repetem o texto visível literalmente.
 
+### Carga real no R2 de homologação — 49,9 GB
+
+Worker temporário `stoski-homolog-carga-20261221`, sem URL pública e com acesso só a `stoski-delivery-homolog`. Grava pelo binding do R2; **não** passa por navegador, login nem URL assinada.
+
+| Item | Resultado |
+| --- | --- |
+| Gravação | 49.900.000.000 bytes, 2.975 partes de 16 MiB, com retomada do mesmo envio em várias execuções |
+| Integridade | MD5 informado pelo R2 igual ao calculado fora da Cloudflare em 2.975/2.975 partes; ETag final `f65ec83f263a771e06d1059b8408fb75-2975` igual ao esperado |
+| Leitura | posição conferida nas 2.975 partes; hash completo de 100 partes, com a primeira e a última. A amostra previa cerca de 120 e parou no limite de CPU |
+| Desempenho | cerca de 57 MB/s nos trechos contínuos; união das partes em 2,0 s; parte mais lenta em 4,6 s |
+| Erros | 2 erros internos passageiros do R2 (10001), recuperados ao repetir; o painel também repete falhas 5xx |
+| Recusas esperadas | conclusão com parte faltando (10025); envio de parte após cancelar (10024) |
+| Limpeza | objeto, estado e Worker excluídos; bucket sem objetos |
+| Custo | dentro da cota: cerca de 1,7 GB-mês e 6,5 mil operações; cobrança prevista zero |
+
+O corte repetido em 2,05 s de CPU indica Workers no plano gratuito. O plano não pôde ser lido pela API (403).
+
+### Banco, retenção e exclusão
+
+- `supabase/tests/delivery-db.sh`: **25/25** em Postgres local, com sessões concorrentes (40 palpites de PIN, corrida entre acerto e erros, revogação durante a espera, 30 reservas simultâneas de 50 GB).
+- Homologação real: o cron do Worker existente apagou do R2 um arquivo de entrega vencida e, com prazo zero só para o teste, os metadados do cliente. A entrega vigente e seu arquivo permaneceram. Prazo devolvido a desligado e dados sintéticos removidos.
+- Produção, somente leitura: nenhum filme vencido pendente e nenhum envio preso.
+
 ### Não testado
 
-- Upload de 50 GB no R2, login Google e TOTP com pessoa real, seletor nativo no Chrome e no Edge, console do Google Auth Platform e disco realmente cheio (só simulado).
+- Upload de 50 GB pelo painel até o R2, workflow do GitHub nesta branch (só roda com o PR aberto), login Google e TOTP com pessoa real, seletor nativo no Chrome e no Edge, console do Google Auth Platform e disco realmente cheio (só simulado).

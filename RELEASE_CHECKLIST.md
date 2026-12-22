@@ -32,7 +32,8 @@ Atualizado em 21/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Credenciais R2 de leitura e escrita vinculadas apenas ao bucket de homologação.
 - [x] Regressão local de 49,9 GB (arquivo esparso, API simulada): 2/2 testes, incluindo retomada e limite decimal de 50 GB.
 - [x] Chave de serviço exclusiva do Supabase de homologação instalada e validada em 20/12; API com troca de link, sessão, galeria e download real. Produção e homologação usam credenciais e buckets distintos.
-- [ ] Teste de upload próximo de 50 GB **no R2 de homologação**. Em 21/12 o motor de envio transferiu 49,9 GB reais no Chromium contra um servidor local com o contrato do Worker (ver `TEST_RESULTS.md`); falta repetir contra o R2, com um proprietário de homologação autenticado (AAL2).
+- [x] 49,9 GB sintéticos gravados e conferidos **no R2 de homologação** em 21/12/2026 por Worker temporário, já removido (ver `TEST_RESULTS.md`).
+- [ ] O mesmo tamanho pelo caminho completo: painel, login AAL2, URL assinada e R2. Exige um proprietário autenticado e um arquivo no computador dele.
 
 ## Limitação operacional conhecida
 
@@ -59,6 +60,8 @@ Entra em produção ao fazer merge na `main`:
 Precisa de autorização separada (banco de produção, já aplicada e testada em homologação):
 
 - [ ] `supabase/migrations/20261221233000_stoski_delivery_upload_window_and_pin_reset.sql`: prazo do envio de 24 h para 72 h e contador de PIN zerado no acerto.
+- [ ] `supabase/migrations/20261222003000_stoski_delivery_retention_and_cleanup.sql`: libera envios de entregas encerradas, evita fila travada por falhas e cria a retenção de metadados, **desligada**. Aplicar depois da anterior.
+- [ ] Decidir em quantos dias apagar nome, e-mail e links de entregas encerradas (sugestão: 30) e só então ligar `metadata_grace_days`.
 
 Precisa do Henrique ou do Lucas:
 
@@ -69,13 +72,31 @@ Precisa do Henrique ou do Lucas:
 
 Melhorias futuras, sem vulnerabilidade comprovada:
 
-- [ ] Entregas encerradas mantêm nome e e-mail do cliente no banco. Definir prazo de retenção.
 - [ ] Cada trecho reproduzido grava uma linha de auditoria; agrupar no Worker para poupar o banco gratuito.
-- [ ] A regra de ciclo de vida `filmes/` do R2 de produção não cobre os arquivos atuais (`delivery/v1/`). A exclusão depende só do cron; avaliar uma segunda proteção.
+- [ ] A regra de ciclo de vida `filmes/` do R2 de produção não cobre os arquivos atuais (`delivery/v1/`). A exclusão depende só do cron. Não trocar o prefixo por `delivery/v1/`: a regra conta a idade do arquivo e apagaria filmes de entregas prorrogadas. Remover a regra antiga e usar a consulta de vigilância abaixo.
 - [ ] Remover o Worker de teste `stoski-r2-test-20261218-a7f4` e encerrar os PRs antigos 7 e 9, se não forem mais usados.
+
+## Revisão das migrações
+
+| Ponto | Conclusão |
+| --- | --- |
+| PIN simultâneo | A linha do link é travada durante a verificação. 40 palpites ao mesmo tempo contam exatamente 5 e bloqueiam |
+| Bloqueio | Continua definitivo após 5 erros seguidos; o PIN certo não o desfaz |
+| Risco aceito | Quem tem o link, mas não o PIN, ganha até 4 palpites a cada acerto do cliente. Com 100 acertos, são 400 em 1 milhão: 0,04%. PIN de 8 números reduz a 0,0004% |
+| 72 h | Um envio abandonado reserva cota por até 3 dias. Encerrar a entrega ou descartar o envio libera antes |
+| Trava no banco | As alterações de tabela são rápidas (sem reescrever linhas), mas aplicar fora de um envio em andamento |
+| Permissões | Só `service_role` executa as funções; a retenção não é acessível pelo site |
+
+Consulta de vigilância, somente leitura; o normal é zero nas duas colunas:
+
+```sql
+select count(*) filter (where e.expires_at < now() - interval '3 hours') as filmes_vencidos_nao_apagados,
+       count(*) filter (where f.state <> 'ready' and f.expires_at < now() - interval '3 hours') as envios_presos
+from public.stoski_delivery_files f join public.stoski_delivery_events e on e.id = f.event_id;
+```
 
 ## Plano de rollback
 
 1. Site: `git revert -m 1 <merge>` na `main`; o GitHub Pages republica em poucos minutos. Não há mudança de contrato com o Worker, então a versão anterior volta a funcionar sem outro ajuste.
-2. Banco (se a migração for aplicada): instruções de reversão no fim do próprio arquivo. Nenhum dado é apagado.
+2. Banco (se a migração for aplicada): instruções de reversão no fim de cada arquivo. Aplicá-las não apaga nada. Depois de ligar a retenção, os metadados já apagados não voltam.
 3. Worker: não foi alterado. Produção segue na versão `c31eea47`.
