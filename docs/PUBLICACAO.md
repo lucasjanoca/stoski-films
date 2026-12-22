@@ -1,4 +1,31 @@
-# Stoski Films — roteiro de publicação (PR #13, concluído em 22/12/2026)
+# Publicar e voltar atrás
+
+## Versão em produção: 1.0.1
+
+| Parte | Versão |
+| --- | --- |
+| Site e painel | tag `v1.0.1`, commit `f17c7e8` |
+| Worker | `7e1bfad6-c7c3-4715-96c4-f137f330580a` |
+| Banco | migração `20261222050000` |
+
+**Publicar:** branch, PR, teste `audit` aprovado e merge. O GitHub Pages publica sozinho. Alterações só de documentação também disparam a publicação, sem mudar o site.
+
+**Voltar o site para a 1.0.0:** em uma branch nova a partir da `main`:
+
+```bash
+git rm -rq delivery && git checkout v1.0.0 -- delivery
+git commit -m "Volta o site para a 1.0.0"
+```
+
+Abrir o PR e fazer o merge depois do teste. Restaurar a pasta evita conflitos com a documentação e preserva o histórico. Worker e banco não precisam de reversão. Os defeitos corrigidos na 1.0.1 voltam junto: usar só se ela causar algo pior.
+
+**Parar e avaliar** se aparecer entrega trocada, arquivo diferente do original ou acesso indevido: revogar os links afetados, guardar horário e mensagem e só então reverter. Não restaurar o banco nem apagar arquivos por causa de um defeito de tela.
+
+As tags `v1.0.0` e `v1.0.1` não mudam de commit.
+
+---
+
+# Histórico: roteiro do PR #13, concluído em 22/12/2026
 
 > A publicação da retenção de 30 dias tem roteiro próprio em `docs/RETENCAO.md`.
 

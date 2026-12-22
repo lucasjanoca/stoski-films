@@ -2,6 +2,20 @@
 
 Atualizado em 22/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
 
+## Encerramento da 1.0.1 — 22/12/2026
+
+- [x] PRs #18 e #19 integrados; site publicado no commit `f17c7e8`, tag `v1.0.1`.
+- [x] Homologação em produção com entregas fictícias (`TEST_RESULTS.md`) e limpeza conferida no banco e no R2.
+- [x] Nenhum link ativo; entrega "Aniversário" revogada e preservada.
+- [x] Retenção de dados pessoais aprovada com condições, sem ativação (`docs/RETENCAO.md`).
+- [x] Release v1.0.1 com título e notas; tag no commit homologado.
+- [x] HTTPS obrigatório e TLS mínimo 1.2 na Cloudflare.
+- [ ] HSTS: ativo e sem subdomínios, mas as páginas enviam 1 ano em vez do 1 mês configurado. Manter ou ajustar a regra de cabeçalhos (`SECURITY.md`).
+
+Adiado por decisão do Lucas: backup (kit pronto, **não instalado**), contrato e revisão jurídica.
+
+Depende do Henrique: teste acompanhado e aceite, celular físico, janela "Salvar como" do ZIP, imagens autorizadas e textos de Serviços.
+
 ## Pronto
 
 - [x] Painel: login só com Google + código do Authenticator (AAL2).
@@ -62,7 +76,7 @@ Precisa de autorização separada (banco de produção, já aplicada e testada e
 
 - [x] (aplicada em produção em 22/12) `supabase/migrations/20261221233000_stoski_delivery_upload_window_and_pin_reset.sql`: prazo do envio de 24 h para 72 h e contador de PIN zerado no acerto.
 - [x] (aplicada em produção em 22/12) `supabase/migrations/20261222003000_stoski_delivery_retention_and_cleanup.sql`: libera envios de entregas encerradas, evita fila travada por falhas e cria a retenção de metadados, **desligada**. Aplicar depois da anterior.
-- [ ] Decidir em quantos dias apagar nome e e-mail de entregas encerradas (sugestão: 30) e só então ligar `metadata_grace_days`.
+- [ ] Decidir em quantos dias apagar nome e e-mail de entregas encerradas (aprovado com condições: 90, ver `docs/RETENCAO.md`) e só então ligar `metadata_grace_days`.
 
 Precisa do Henrique ou do Lucas:
 
@@ -76,7 +90,7 @@ Melhorias futuras, sem vulnerabilidade comprovada:
 - [ ] Cada trecho reproduzido grava uma linha de auditoria; agrupar no Worker para poupar o banco gratuito.
 - [ ] A regra de ciclo de vida `filmes/` do R2 de produção não cobre os arquivos atuais (`delivery/v1/`). A exclusão depende só do cron. Não trocar o prefixo por `delivery/v1/`: a regra conta a idade do arquivo e apagaria filmes de entregas prorrogadas. Remover a regra antiga e usar a consulta de vigilância abaixo.
 - [x] Worker de teste `stoski-r2-test-20261218-a7f4` removido.
-- [ ] Encerrar os PRs antigos 7 e 9, se não forem mais usados.
+- [x] PRs antigos 7 e 9 encerrados.
 
 ## Retenção de 30 dias — branch `feat/retencao-30-dias-20261222`
 

@@ -236,3 +236,31 @@ Site, Worker `7e1bfad6`, Supabase e R2 reais, com duas entregas fictícias ("TES
 | Segundo original no mesmo filme | **recusado com mensagem enganosa**; corrigido nesta versão |
 
 O seletor nativo de "Salvar como" do ZIP foi substituído por gravação em memória. O vencimento foi antecipado no banco, só nas entregas fictícias.
+
+### Conferência depois do PR #19 (`f17c7e8`)
+
+| Verificação | Resultado |
+| --- | --- |
+| Verificação de qualidade 51080600024 e publicação 51080600197 | aprovadas |
+| Arquivos publicados | 34 de 34 com hash idêntico ao commit |
+| Login com Google sem o código do autenticador | API responde 403 |
+| Login completo, criar e excluir entrega fictícia | aprovado |
+| Arquivos fictícios | removidos do R2; cota de volta a 26.857.880 bytes |
+| Worker, 2h30 de registros | nenhuma resposta 5xx |
+| Tabelas da Stoski | todas com RLS; nenhuma acessível sem login |
+
+**Não testado no ar:** o aviso de segundo original e a correção da exclusão lenta (só nos testes automáticos, com o mesmo código), celular físico e a janela nativa "Salvar como" do ZIP.
+
+### Conferência da Cloudflare — 22/12/2026, 12:03 a 12:18
+
+| Verificação | Resultado |
+| --- | --- |
+| Opções da zona, pela API da Cloudflare | Always Use HTTPS ligado; TLS mínimo 1.2; HSTS de 2.592.000 s, sem subdomínios nem preload |
+| `http://` | 301 para `https://` (securityheaders.com) |
+| TLS | 1.2 e 1.3 aceitos; 1.0 e 1.1 recusados; nota A+ (SSL Labs, dois servidores) |
+| Certificado | válido até 14/03/2027, cadeia sem problemas |
+| HSTS recebido | **1 ano**, sem subdomínios nem preload; diverge da opção da zona (`SECURITY.md`) |
+| Site, painel com sessão aberta, `infotech-io.com.br`, `www` e `rass` | abrem normalmente |
+| Release v1.0.1 | título e notas preenchidos; tag em `f17c7e8` |
+| Entregas fictícias | as três com exclusão concluída às 11:17 e 12:17; cota em 26.857.880 bytes |
+| Links ativos | nenhum; "Aniversário" preservada e revogada |

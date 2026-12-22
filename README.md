@@ -1,6 +1,6 @@
 # Stoski Films
 
-Site oficial e entregas privadas de vídeo de Henrique Stoski (Stoski Films), desenvolvidos pela InfoTech.io. Versão atual: **1.0.0** (`CHANGELOG.md`).
+Site oficial e entregas privadas de vídeo de Henrique Stoski (Stoski Films), desenvolvidos pela InfoTech.io. Versão atual: **1.0.1** (`CHANGELOG.md`).
 
 ## Arquitetura
 
@@ -17,14 +17,17 @@ O código do Worker fica fora deste repositório, que é público. DNS e HTTPS s
 
 - `docs/MANUAL-HENRIQUE.md`: uso no dia a dia
 - `docs/ROTEIRO-TESTE-HENRIQUE.md`: primeiro teste acompanhado e envio grande
-- `docs/RETENCAO.md`: prazo, 30 dias de retenção, exclusão definitiva e reversão
+- `docs/ACEITE-HENRIQUE.md`: treinamento, aceite e materiais que faltam
+- `docs/RETENCAO.md`: prazo, 30 dias de retenção, exclusão definitiva, dados pessoais e reversão
+- `docs/PUBLICACAO.md`: publicar e voltar atrás
+- `SECURITY.md`: regras de segurança e configuração da Cloudflare
 - `delivery/WORKER-DEPLOYMENT.md`: publicação do Worker
 - `supabase/backup/windows/LEIA-ME.md` e `docs/BACKUP-STOSKI.md`: cópia semanal e recuperação
 - `RELEASE_CHECKLIST.md`, `TEST_RESULTS.md`, `CHANGELOG.md`: liberação, testes e versões
 
 ## Manutenção
 
-- Semanal: cópia do banco. Mensal: conferir a consulta de vigilância de `docs/RETENCAO.md`, os erros do Worker na Cloudflare e o uso do R2.
+- Semanal, quando o backup for instalado: cópia do banco. Mensal: conferir a consulta de vigilância de `docs/RETENCAO.md`, os erros do Worker na Cloudflare e o uso do R2.
 - Alteração no site: branch, PR com verificação verde e merge. Ao mudar um arquivo de `delivery/`, trocar o `?v=` de quem o carrega.
 - Alteração no banco ou no Worker: homologação primeiro, depois banco → Worker → site.
 
@@ -90,7 +93,7 @@ A versão publicada usa o Supabase para atualizar o conteúdo sem alterar o cód
 - [ ] Cadastrar o showreel principal no painel, se Henrique fornecer um vídeo de apresentação; enquanto estiver vazio, a seção permanece oculta.
 - [ ] Abrir um orçamento de teste e confirmar que a conversa correta aparece no WhatsApp do Henrique, sem enviar mensagem indevidamente.
 - [ ] Revisar textos, serviços, região atendida, Instagram e permissões de administrador com Henrique.
-- [ ] Aprovar a revisão visual em telas pequenas e grandes antes de mesclar esta branch com `main`.
+- [ ] Aprovar a revisão visual em telas pequenas e grandes.
 
 O painel está em `/admin.html`; não coloque senhas nem chaves secretas no repositório.
 
