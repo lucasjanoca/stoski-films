@@ -65,7 +65,22 @@ jobs:
           node-version: '24'
 
       - name: Test ZIP64 and large-upload limits
+        env:
+          ZIP64_SPARSE: '1'
         run: node --test delivery/tests/zip64.mjs delivery/tests/large-upload.mjs
+
+      - name: Browser regression and real local transfers
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/deps" && cd "$RUNNER_TEMP/deps"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund playwright@1.63.0 @supabase/supabase-js@2.120.0
+          npx playwright install --with-deps chromium
+          cd "$GITHUB_WORKSPACE"
+          export NODE_PATH="$RUNNER_TEMP/deps/node_modules"
+          SUPABASE_UMD="$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js" node delivery/tests/run.mjs
+          UPLOAD_GB=2.2 node delivery/tests/large-transfer.mjs upload
+          ZIP_GB=4.6 node delivery/tests/large-transfer.mjs zip
 
       - name: Audit HTML, accessibility and local references
         shell: bash
@@ -177,6 +192,8 @@ jobs:
             test "$bytes" -ge 1000 || { echo "$file is unexpectedly small: $bytes bytes"; exit 1; }
             test "$bytes" -le 1000000 || { echo "$file is unexpectedly heavy: $bytes bytes"; exit 1; }
             signature="$(dd if="$file" bs=1 count=12 2>/dev/null | xxd -p -c 12)"
+            size="$(( $(od -An -t u4 -j 4 -N 4 "$file" | tr -d ' ') + 8 ))"
+            test "$bytes" -ge "$size" || { echo "$file is truncated: $bytes of $size bytes"; exit 1; }
             echo "$signature" | grep -qi '^52494646........57454250$' || { echo "$file is not a valid WEBP RIFF container."; exit 1; }
           done
 
