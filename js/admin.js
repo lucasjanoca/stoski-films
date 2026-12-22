@@ -3,6 +3,14 @@
 (function () {
   const SUPABASE_URL = 'https://yncspxfsvlqdnodlsosb.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_jALAHHuvrV5oxj2mugWTCQ_stD_vFyN';
+  if (!window.supabase?.createClient) {
+    const screen = document.getElementById('auth-screen');
+    screen.classList.remove('is-booting');
+    screen.setAttribute('aria-busy', 'false');
+    document.getElementById('google-login').disabled = true;
+    document.getElementById('auth-status').textContent = 'Não foi possível carregar o acesso. Verifique sua conexão e recarregue a página.';
+    return;
+  }
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: {
       persistSession: true,
@@ -31,7 +39,6 @@
   let savedConfig = null;
   let revision = 0;
   let dirty = false;
-  let saveTimer = null;
   let draftTimer = null;
   let activeUploads = 0;
   let saving = false;
@@ -144,8 +151,8 @@
     if (!globalStatus) return;
     globalStatus.textContent = message || '';
     globalStatus.className = 'status global-status ' + type;
+    clearTimeout(showStatus.timer);
     if (timeout) {
-      clearTimeout(showStatus.timer);
       showStatus.timer = setTimeout(() => {
         globalStatus.textContent = '';
         globalStatus.className = 'status global-status';
@@ -609,7 +616,7 @@
       .single();
 
     if (error || !data?.data) {
-      showStatus('Não foi possível carregar o conteúdo: ' + (error?.message || 'configuração ausente'), 'error', 0);
+      showStatus('Não foi possível carregar o conteúdo. Recarregue a página antes de editar.', 'error', 0);
       return;
     }
 
@@ -797,13 +804,13 @@
           '</div></details>' +
           '<div class="upload-field compact">' +
             '<div><span>Imagem de capa</span><small>Essa imagem aparece antes do vídeo.</small></div>' +
-            '<input type="text" value="' + esc(item.image || '') + '" data-object-path="' + esc(path) + '" data-index="' + index + '" data-key="image">' +
+            '<input type="text" aria-label="Endereço da imagem de capa" value="' + esc(item.image || '') + '" data-object-path="' + esc(path) + '" data-index="' + index + '" data-key="image">' +
             '<label class="btn file-btn small">Enviar imagem<input type="file" accept="image/*" data-upload-object="' + esc(path) + '" data-index="' + index + '" data-key="image"></label>' +
           '</div>' +
           (item.image ? '<img class="image-preview" src="' + esc(item.image) + '" alt="Prévia do projeto">' : '') +
           '<div class="upload-field compact video-upload-field">' +
             '<div><span>Vídeo do projeto</span><small><b>YouTube não listado recomendado.</b> Cole o link; MP4/WebM curto continua como alternativa.</small></div>' +
-            '<input type="url" value="' + esc(item.video || '') + '" placeholder="https://youtu.be/SEU_VIDEO" data-object-path="' + esc(path) + '" data-index="' + index + '" data-key="video">' +
+            '<input type="url" aria-label="Endereço do vídeo" value="' + esc(item.video || '') + '" placeholder="https://youtu.be/SEU_VIDEO" data-object-path="' + esc(path) + '" data-index="' + index + '" data-key="video">' +
             '<div class="media-actions">' +
               '<button class="btn small" type="button" data-preview-object="' + esc(path) + '" data-index="' + index + '" data-key="video">Testar vídeo</button>' +
               '<label class="btn file-btn small">MP4/WebM<input type="file" accept="video/mp4,video/webm,.mp4,.webm" data-upload-object="' + esc(path) + '" data-index="' + index + '" data-key="video"></label>' +
@@ -1142,6 +1149,22 @@
       return;
     }
 
+    const ids = new Set(['showreel']);
+    for (const [index, project] of projects.entries()) {
+      const id = String(project.id || index + 1);
+      if (ids.has(id)) {
+        activatePanel('portfolio');
+        const search = q('#project-search');
+        if (search) search.value = '';
+        filterProjectCards();
+        const card = qa('#project-list .portfolio-editor')[index];
+        card?.querySelectorAll('details').forEach(el => { el.open = true; });
+        card?.querySelector('[data-key="id"]')?.focus();
+        showStatus('O identificador do trabalho ' + (index + 1) + ' já está em uso. Escolha um identificador único em Mais detalhes.', 'error', 0);
+        return;
+      }
+      ids.add(id);
+    }
     const invalidVideos = validateVideoConfig();
     if (invalidVideos.length) {
       showStatus('Corrija o link de vídeo em: ' + invalidVideos.join(', ') + '.', 'error', 8000);
@@ -1157,18 +1180,26 @@
     if (mobileSaveBtn) mobileSaveBtn.textContent = 'Publicando…';
     showStatus('Salvando e publicando alterações…', 'info', 0);
 
-    const { data, error } = await client
-      .rpc('stoski_publish', { expected_revision: revision, content: publishing })
-      .single();
-
-    saveBtn.textContent = 'Salvar e publicar';
-    if (mobileSaveBtn) mobileSaveBtn.textContent = 'Salvar e publicar';
-    saving = false;
-
-    if (error) {
-      showStatus('Falha ao salvar: ' + error.message, 'error', 0);
-      setDirty(true);
+    let data;
+    try {
+      const result = await client
+        .rpc('stoski_publish', { expected_revision: revision, content: publishing })
+        .single();
+      if (result.error) throw result.error;
+      data = result.data;
+      if (!data?.data || data.revision == null) throw new Error('invalid_response');
+    } catch (error) {
+      storeLocalDraft();
+      const conflict = /revision|conflict|conflito/i.test(error?.message || '');
+      showStatus(conflict
+        ? 'O site mudou desde a última leitura. Guarde suas alterações e recarregue a página para comparar as versões.'
+        : 'Não foi possível confirmar a publicação. Verifique a conexão e o site antes de tentar novamente.', 'error', 0);
       return;
+    } finally {
+      saveBtn.textContent = 'Salvar e publicar';
+      if (mobileSaveBtn) mobileSaveBtn.textContent = 'Salvar e publicar';
+      saving = false;
+      setDirty(dirty);
     }
 
     const moreChanges = JSON.stringify(config) !== JSON.stringify(publishing);
@@ -1213,6 +1244,14 @@
     const folder = isVideo ? 'uploads/videos/' : 'uploads/images/';
     const path = folder + Date.now() + '-' + base + '.' + ext;
 
+    if (saving) {
+      showStatus('Aguarde o fim da publicação e selecione o arquivo novamente.', 'info');
+      return;
+    }
+    // O índice pode mudar enquanto o arquivo é enviado.
+    const target = objectMeta ? getPath(config, objectMeta.path)?.[objectMeta.index] : config;
+    const original = objectMeta ? target?.[objectMeta.key] : getPath(config, targetPath);
+    if (!target) return;
     activeUploads++;
     setDirty(dirty);
     try {
@@ -1224,7 +1263,7 @@
     });
 
     if (error) {
-      showStatus('Falha no upload: ' + error.message, 'error', 0);
+      showStatus('O envio falhou. Confira o formato, o tamanho e sua conexão antes de tentar novamente.', 'error', 0);
       return;
     }
 
@@ -1237,10 +1276,17 @@
 
     if (objectMeta) {
       const list = getPath(config, objectMeta.path);
-      const item = list?.[objectMeta.index];
-      if (item) item[objectMeta.key] = publicUrl;
+      if (!list?.includes(target) || target[objectMeta.key] !== original) {
+        showStatus('O projeto foi removido ou a mídia mudou durante o envio. O arquivo não foi vinculado.', 'error', 0);
+        return;
+      }
+      target[objectMeta.key] = publicUrl;
       renderObjectList(q('[data-object-list="' + cssEscape(objectMeta.path) + '"]'));
     } else {
+      if (config !== target || getPath(config, targetPath) !== original) {
+        showStatus('A mídia mudou durante o envio. O arquivo não foi vinculado.', 'error', 0);
+        return;
+      }
       setPath(config, targetPath, publicUrl);
       const input = q('[data-path="' + cssEscape(targetPath) + '"]');
       if (input) input.value = publicUrl;
@@ -1249,6 +1295,8 @@
     markDirty();
     refreshMediaPreviews();
     showStatus((isVideo ? 'Vídeo' : 'Imagem') + ' enviado. Clique em “Salvar e publicar” para aplicar.', 'success');
+    } catch (_) {
+      showStatus('Não foi possível concluir o envio. Verifique a conexão e tente novamente.', 'error', 0);
     } finally {
       activeUploads = Math.max(0, activeUploads - 1);
       setDirty(dirty);
@@ -1389,7 +1437,7 @@
     list.innerHTML = (data || []).map(item =>
       '<article class="admin-row">' +
         '<div class="admin-identity"><strong>' + esc(item.name || 'Administrador') + '</strong><span>' + esc(item.email) + '</span></div>' +
-        '<select data-admin-role="' + esc(item.id) + '" ' + (item.user_id === currentUser.id ? 'disabled' : '') + '>' +
+        '<select aria-label="Perfil de acesso" data-admin-role="' + esc(item.id) + '" ' + (item.user_id === currentUser.id ? 'disabled' : '') + '>' +
           '<option value="editor"' + (item.role === 'editor' ? ' selected' : '') + '>Editor</option>' +
           '<option value="owner"' + (item.role === 'owner' ? ' selected' : '') + '>Proprietário</option>' +
         '</select>' +
@@ -1423,7 +1471,7 @@
     });
 
     if (error) {
-      showStatus('Não foi possível adicionar: ' + error.message, 'error');
+      showStatus('Não foi possível adicionar a conta. Confira o e-mail e as permissões.', 'error');
       return;
     }
 
@@ -1435,7 +1483,7 @@
   async function deleteAdmin(id) {
     if (!window.confirm('Remover este administrador?')) return;
     const { error } = await client.from('stoski_admins').delete().eq('id', id);
-    if (error) showStatus(error.message, 'error');
+    if (error) showStatus('Não foi possível alterar o acesso. Confira as permissões e tente novamente.', 'error');
     else {
       await loadAdmins();
       showStatus('Administrador removido.', 'success');
@@ -1444,13 +1492,13 @@
 
   async function toggleAdmin(id, active) {
     const { error } = await client.from('stoski_admins').update({ active, updated_at: new Date().toISOString() }).eq('id', id);
-    if (error) showStatus(error.message, 'error');
+    if (error) showStatus('Não foi possível alterar o acesso. Confira as permissões e tente novamente.', 'error');
     else await loadAdmins();
   }
 
   async function changeAdminRole(id, role) {
     const { error } = await client.from('stoski_admins').update({ role, updated_at: new Date().toISOString() }).eq('id', id);
-    if (error) showStatus(error.message, 'error');
+    if (error) showStatus('Não foi possível alterar o acesso. Confira as permissões e tente novamente.', 'error');
     else {
       await loadAdmins();
       showStatus('Permissão atualizada.', 'success');
@@ -1488,17 +1536,8 @@
     document.body.classList.remove('sidebar-open');
   }
 
-  function formatDate(value) {
-    if (!value) return '';
-    try {
-      return new Intl.DateTimeFormat('pt-BR', {
-        dateStyle: 'short',
-        timeStyle: 'short'
-      }).format(new Date(value));
-    } catch (_) {
-      return value;
-    }
-  }
-
-  init();
+  init().catch(() => {
+    showOnly('auth');
+    setAuthStatus('Não foi possível abrir o painel. Confira sua conexão e recarregue a página.', 'error');
+  });
 })();

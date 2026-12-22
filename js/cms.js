@@ -19,9 +19,13 @@
     if (el && value !== undefined && value !== null) el.textContent = String(value);
   }
 
-  function attr(selector, name, value) {
-    const el = q(selector);
-    if (el && value) el.setAttribute(name, value);
+  function instagramUrl(value) {
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' && !url.username && !url.password &&
+          (url.hostname === 'instagram.com' || url.hostname.endsWith('.instagram.com'))) return url.href;
+    } catch (_) { /* usa o perfil oficial */ }
+    return 'https://www.instagram.com/stoski_films/';
   }
 
   function safeUrl(value, fallback = '#') {
@@ -142,7 +146,8 @@
         const next = alternatives[index++];
         if (next) cover.src = next;
       };
-      if (showreel.cover) cover.src = safeUrl(showreel.cover, 'assets/media/hero-casamento.webp');
+      // A capa precisa corresponder à configuração atual, inclusive após atualizar o cache.
+      cover.src = safeUrl(showreel.cover, '') || alternatives[index++];
       cover.alt = (showreel.title || 'Filme em destaque da Stoski Films');
     }
 
@@ -398,20 +403,21 @@
 
   function applyConfig(config) {
     if (!config || typeof config !== 'object') return;
+    const social = { ...config.social, instagramUrl: instagramUrl(config.social?.instagramUrl) };
     applyTheme(config.theme, config.meta);
     if (document.body.dataset.page === "home") applyMeta(config.meta);
     applyBrand(config.brand);
     applyHero(config.hero);
     applyManifesto(config.manifesto);
     applyShowreel(config.showreel);
-    applyPortfolio(config.portfolio, config.social);
+    applyPortfolio(config.portfolio, social);
     applyServices(config.services, config.budget?.packages);
-    applyAbout(config.about, config.social);
+    applyAbout(config.about, social);
     applyDifferentials(config.differentials);
     applyProcess(config.process);
     text('.quote-band p', config.quote ? '“' + config.quote + '”' : '');
     applyFaq(config.faq);
-    applySocial(config.social);
+    applySocial(social);
     applyBudget(config.budget, config.services);
     applyFooter(config.footer);
     applyVisibility(config.visibility, config);
