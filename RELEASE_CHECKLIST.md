@@ -87,7 +87,7 @@ Regra: vence o prazo escolhido → o cliente perde o acesso na hora → os arqui
 - [x] Painel: cinco situações, datas, dias restantes, espaço, reativação e avisos.
 - [x] Homologação: banco e Worker publicados e ensaiados com R2 real (ver `TEST_RESULTS.md`).
 - [x] Produção: migração aplicada e Worker `7e1bfad6` publicado em 22/12/2026, com autorização do Lucas. Site publicado pelo PR #16 (`413597a`).
-- [ ] Política de Privacidade publicada em infotech-io.com.br: trocar o prazo das entregas pelo texto de `docs/politica-de-privacidade-infotech.md`.
+- [x] Política de Privacidade de infotech-io.com.br atualizada em 22/12/2026 com a retenção de 30 dias (repositório `infotech-site`).
 
 ## Revisão das migrações
 

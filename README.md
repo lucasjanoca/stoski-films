@@ -16,7 +16,7 @@ O código do Worker fica fora deste repositório, que é público. DNS e HTTPS s
 ## Documentos
 
 - `docs/MANUAL-HENRIQUE.md`: uso no dia a dia
-- `docs/ROTEIRO-TESTE-ENVIO-GRANDE.md`: primeiro envio grande real
+- `docs/ROTEIRO-TESTE-HENRIQUE.md`: primeiro teste acompanhado e envio grande
 - `docs/RETENCAO.md`: prazo, 30 dias de retenção, exclusão definitiva e reversão
 - `delivery/WORKER-DEPLOYMENT.md`: publicação do Worker
 - `supabase/backup/windows/LEIA-ME.md` e `docs/BACKUP-STOSKI.md`: cópia semanal e recuperação
