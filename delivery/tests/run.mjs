@@ -752,6 +752,52 @@ async function publicTests() {
     eq(labels.length,1,'somente serviço atual');
     await close(page);
   });
+  await test('portfólio: conteúdo retirado não reaparece do cache nem do HTML; novos projetos são carregados', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'portfolio.html'), 'utf8');
+    assert(!html.includes('class="work-card'), 'HTML estático sem projetos fictícios');
+    for (const name of ['index.html','portfolio.html','servicos.html','contato.html']) {
+      const pageHtml = fs.readFileSync(path.join(ROOT,name),'utf8');
+      const csp = pageHtml.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] || '';
+      const script = csp.match(/(?:^|; )script-src ([^;]+)/)?.[1] || '';
+      assert(script.includes('https://static.cloudflareinsights.com/beacon.min.js ') && script.includes('https://static.cloudflareinsights.com/beacon.min.js/'), 'CSP permite somente caminho do beacon nas páginas públicas');
+      assert(!script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'"), 'CSP não libera script inline/eval');
+      assert(csp.includes("connect-src 'self'"), 'beacon automático usa o próprio domínio');
+    }
+    const mockProject = { id:'test-new', title:'Projeto de teste local', category:'Eventos', subtitle:'Demonstração', image:'assets/logo-mark.svg', story:'Conteúdo sintético.' };
+    for (const mode of ['empty','new','failed']) {
+      const page = await newPage();
+      await page.addInitScript(() => {
+        localStorage.setItem('stoski_public_config_v3', JSON.stringify({ portfolio: { items: [{ id:'old', title:'Projeto removido', category:'Eventos' }] } }));
+      });
+      await page.context().route(/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, r => r.fulfill({status:200,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:fs.readFileSync(SUPABASE_UMD)}));
+      let release;
+      const ready = new Promise(resolve => { release = resolve; });
+      await page.context().route(/supabase\.co\/rest\/v1\/stoski_site_config/, async r => {
+        await ready;
+        await r.fulfill({status:mode==='failed'?400:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(mode==='failed'?{message:'simulated offline'}:{data:{portfolio:{items:mode==='new'?[mockProject]:[]},visibility:{portfolio:true}}})});
+      });
+      try {
+        await page.goto(BASE+'/portfolio.html');
+        await page.waitForFunction(()=>window.STOSKI_CMS_LOADING===true);
+        eq(await page.locator('.work-card').count(),0,'não exibe projetos do cache durante a consulta');
+        assert(await page.locator('.work-filters').isHidden(),'filtros vazios ocultos');
+        assert(await page.locator('.work-empty').isVisible(),'contingência visível');
+        release();
+        await page.waitForFunction(()=>window.STOSKI_CMS_LOADING===false);
+        eq(await page.locator('.work-card').count(),mode==='new'?1:0,'quantidade após a consulta');
+        eq(await page.locator('.work-filters').isVisible(),mode==='new','filtros após a consulta');
+        eq(await page.locator('.work-empty').isVisible(),mode!=='new','contingência após a consulta');
+        if (mode==='new') {
+          eq(await page.locator('.work-card h3').textContent(),mockProject.title,'projeto publicado');
+          await page.locator('[data-work-filter="casamentos"]').click();
+          assert(await page.locator('.work-card').isHidden(),'categoria não correspondente');
+          await page.locator('[data-work-filter="eventos"]').click();
+          assert(await page.locator('.work-card').isVisible(),'categoria correspondente');
+        }
+      } finally { release(); await close(page); }
+    }
+  });
+
 }
 
 /* ================= Demonstração (capturas) ================= */

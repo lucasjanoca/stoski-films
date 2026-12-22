@@ -230,3 +230,7 @@ body[data-page="contact"] .budget:has(.quote-builder){grid-template-columns:minm
 .service-category-empty strong{font-family:Manrope,sans-serif;font-size:16px;font-weight:550}
 .service-category-empty span{color:var(--muted);font-size:13px;line-height:1.55}
 .quote-empty-package{margin:0;padding:16px;border:1px dashed #c8c0b3;border-radius:10px;color:#675f55;background:#faf8f4;font-size:13px;line-height:1.6}
+
+/* Estado sem projetos publicados: sem filtros vazios nem cartões de demonstração. */
+.work-filters[hidden]{display:none!important}
+.work-empty{grid-column:1/-1;color:var(--muted);line-height:1.6;margin:0}

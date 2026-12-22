@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0a">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://yncspxfsvlqdnodlsosb.supabase.co; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://yncspxfsvlqdnodlsosb.supabase.co; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; form-action 'self'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Assista aos filmes de Henrique Stoski: casamentos, eventos e produções para marcas. Conheça o portfólio em vídeo da Stoski Films.">
@@ -54,7 +54,7 @@
     "knowsAbout": ["Videografia de casamento", "Filmagem de eventos", "Edição e pós-produção de vídeo", "Vídeos comerciais", "Produção audiovisual"]
   }
   </script>
-  <link rel="stylesheet" href="css/pages.css?v=20261130-categories-visible">
+  <link rel="stylesheet" href="css/pages.css?v=20261222-handoff">
 </head>
 <body data-page="portfolio">
   <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
@@ -103,20 +103,9 @@
         <a class="text-link" href="https://www.instagram.com/stoski_films/" target="_blank" rel="noopener noreferrer">Ver mais no Instagram ↗</a>
       </div>
 
-      <div class="work-filters" role="group" aria-label="Filtrar projetos por tipo"><button type="button" class="work-filter" data-work-filter="todos" aria-pressed="true">Todos</button><button type="button" class="work-filter" data-work-filter="casamentos" aria-pressed="false">Casamentos</button><button type="button" class="work-filter" data-work-filter="eventos" aria-pressed="false">Eventos</button><button type="button" class="work-filter" data-work-filter="comerciais" aria-pressed="false">Marcas & reels</button></div>
+      <div class="work-filters" hidden role="group" aria-label="Filtrar projetos por tipo"><button type="button" class="work-filter" data-work-filter="todos" aria-pressed="true">Todos</button><button type="button" class="work-filter" data-work-filter="casamentos" aria-pressed="false">Casamentos</button><button type="button" class="work-filter" data-work-filter="eventos" aria-pressed="false">Eventos</button><button type="button" class="work-filter" data-work-filter="comerciais" aria-pressed="false">Marcas & reels</button></div>
       <div class="work-grid">
-        <article class="work-card work-card-large reveal" data-project="1">
-          <div class="media-placeholder media-wedding"><img class="work-image" src="assets/media/hero-casamento.webp" alt="Cena de casamento em produção audiovisual da Stoski Films" loading="lazy" decoding="async"><span>01</span></div>
-          <div class="work-meta"><p data-project-field="category">Filme de casamento</p><h3 data-project-field="title">Histórias a dois</h3><span data-project-field="subtitle">Casamentos · Love stories</span><button type="button" class="work-open" aria-label="Ver história: Histórias a dois">Ver história <span aria-hidden="true">↗</span></button></div>
-        </article>
-        <article class="work-card reveal" data-project="2">
-          <div class="media-placeholder media-portrait"><img class="work-image" src="assets/media/evento.webp" alt="" loading="lazy" decoding="async"><span>02</span></div>
-          <div class="work-meta"><p data-project-field="category">Eventos</p><h3 data-project-field="title">Presença</h3><span data-project-field="subtitle">Eventos · Celebrações</span><button type="button" class="work-open" aria-label="Ver história: Presença">Ver história <span aria-hidden="true">↗</span></button></div>
-        </article>
-        <article class="work-card reveal" data-project="3">
-          <div class="media-placeholder media-story"><img class="work-image" src="assets/logo-mark.svg?v=20261104-svg-sf" alt="Marca Stoski Films representando conteúdo audiovisual" loading="lazy" decoding="async"><span>03</span></div>
-          <div class="work-meta"><p data-project-field="category">Reels & comercial</p><h3 data-project-field="title">Movimento</h3><span data-project-field="subtitle">Marcas · Conteúdo vertical</span><button type="button" class="work-open" aria-label="Ver história: Movimento">Ver história <span aria-hidden="true">↗</span></button></div>
-        </article>
+        <p class="work-empty" role="status">Confira os trabalhos recentes no Instagram oficial.</p>
       </div>
     </section>
 
@@ -168,7 +157,7 @@
   </a>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
-  <script src="js/cms.js?v=20261222-audit" defer></script>
-  <script src="js/main.js?v=20261222-audit" defer></script>
+  <script src="js/cms.js?v=20261222-handoff" defer></script>
+  <script src="js/main.js?v=20261222-handoff" defer></script>
 </body>
 </html>
