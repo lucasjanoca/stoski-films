@@ -67,7 +67,7 @@ Precisa de autorização separada (banco de produção, já aplicada e testada e
 Precisa do Henrique ou do Lucas:
 
 - [ ] Google Auth Platform (opcional para o lançamento, afeta os outros sistemas InfoTech): preencher página inicial `https://infotech-io.com.br`, política `https://infotech-io.com.br/privacidade/`, domínio autorizado `infotech-io.com.br` e publicar. Não enviar logotipo, para não exigir verificação.
-- [ ] **Antes de divulgar comercialmente:** trocar ou retirar os três vídeos do portfólio, que são de terceiros: "Histórias a dois" (Kayode Fabunmi), "Presença" (festival Brutal Assault) e "Movimento" (Blender Studio). O filme em destaque é do canal Stoski films. Falta também uma imagem real de evento.
+- [x] Os três vídeos de terceiros saíram do portfólio (conferido em produção em 22/12). Novos trabalhos entram pelo painel, só com material autorizado.
 - [ ] Seletor nativo de salvamento do ZIP em Chrome e Edge reais (exige clique humano).
 - [ ] Revisar os títulos da página Serviços: hoje "Completão / Vídeo na íntegra / Completo.".
 
@@ -107,6 +107,12 @@ select count(*) filter (where e.expires_at < now() - interval '30 days 12 hours'
        count(*) filter (where f.state <> 'ready' and f.expires_at < now() - interval '3 hours') as envios_presos
 from public.stoski_delivery_files f join public.stoski_delivery_events e on e.id = f.event_id;
 ```
+
+## Classificação das pendências — versão 1.0.0
+
+- **P0:** nenhuma.
+- **P1:** merge do painel de retenção (este PR).
+- **P2, não impedem o uso:** agrupar a auditoria de reprodução; remover a regra antiga `filmes/` do R2 e o esquema vazio `stoski_video`; prazo para apagar nome e e-mail; dados da tela de login do Google; encerrar os PRs 7 e 9; textos de Serviços; ensaio do ZIP e de um envio grande com pessoa no Chrome e no Edge; agendar o backup semanal.
 
 ## Plano de rollback
 
