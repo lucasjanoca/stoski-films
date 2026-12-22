@@ -93,6 +93,12 @@ function show(view) {
 }
 
 function showMessage(key) {
+  if (document.body.dataset.view === 'gallery') {
+    clearTimeout(expiryTimer);
+    stopPlayer();
+    activeArchive?.abort(new DOMException('Sala encerrada', 'AbortError'));
+    $('#confirm-dialog').close('cancel');
+  }
   const state = STATES[key] || STATES.error;
   $('#message-kicker').textContent = state.kicker;
   $('#message-title').textContent = state.title;
@@ -158,6 +164,7 @@ async function submitPin(event) {
   const input = $('#pin-input');
   const errorEl = $('#pin-error');
   const button = event.submitter || $('#pin-form button[type="submit"]');
+  if (button.disabled) return;
   const pin = input.value.replace(/\D/g, '');
   input.value = pin;
   if (!/^\d{6,12}$/.test(pin)) {
@@ -175,6 +182,8 @@ async function submitPin(event) {
     show('loading');
     await loadGallery();
   } catch (error) {
+    // Depois da validação, a tela de PIN já está oculta. Permita repetir só a abertura da sala.
+    if (document.body.dataset.view !== 'pin') return showMessage(stateForError(error));
     if (error.code === 'pin_invalid') {
       const left = error.details?.attempts_remaining;
       errorEl.textContent = 'PIN incorreto.' + (Number.isFinite(left) ? ` ${plural(left, 'tentativa restante', 'tentativas restantes')}.` : ' Confira e tente novamente. Após 5 erros este link é bloqueado; nesse caso, peça um novo à Stoski Films.');
@@ -341,8 +350,6 @@ function renderExpiry() {
   // Encerra a sala quando o prazo passar com a página aberta.
   const ms = parseDate(gallery.event.expiresAt).getTime() - Date.now();
   if (ms <= 0) {
-    stopPlayer();
-    activeArchive?.abort(new DOMException('Acesso expirado', 'AbortError'));
     showMessage('expired');
     return false;
   }
@@ -488,8 +495,6 @@ async function onVideoError() {
   } catch (error) {
     if (current !== failedFilm || !video.error || document.body.dataset.view !== 'gallery') return;
     if (error.code !== 'network_error' && error.code !== 'timeout') {
-      clearTimeout(expiryTimer);
-      stopPlayer();
       return showMessage(stateForError(error));
     }
   }
@@ -597,6 +602,7 @@ async function downloadLocalArchive(files, { button, cancel, proceed, status }) 
       suggestedName: 'stoski-filmes.zip',
       types: [{ description: 'Arquivo ZIP', accept: { 'application/zip': ['.zip'] } }]
     });
+    if (controller.signal.aborted) throw controller.signal.reason;
     writable = await handle.createWritable();
     cancel.hidden = false;
     status.textContent = 'Preparando a coleção…';
@@ -672,7 +678,7 @@ async function guardLargeDownload(event, link, size, what, always = false) {
     `Você está baixando ${what} (${formatBytes(size)}). Em celulares, o espaço livre e a conexão podem não ser suficientes. Recomendamos baixar em um computador.`,
     'Baixar mesmo assim'
   );
-  if (ok) { link.dataset.confirmed = 'true'; link.click(); }
+  if (ok && document.body.dataset.view === 'gallery') { link.dataset.confirmed = 'true'; link.click(); }
 }
 
 function confirmDialog(title, text, okLabel) {

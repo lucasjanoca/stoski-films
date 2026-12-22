@@ -42,7 +42,7 @@ export async function discardUpload(api, uploadId) {
     const result = await api.post('/admin/uploads/' + encodeURIComponent(uploadId) + '/abort', {});
     if (result?.aborted === false) return false;
   } catch (error) {
-    if (error.status !== 404 || error.code !== 'not_found') return false;
+    if (error.status !== 404 || error.serverCode !== 'not_found') return false;
   }
   pendingStore.remove(uploadId);
   return true;

@@ -1,12 +1,12 @@
 // Painel de entregas privadas — módulo visual separado do painel atual (/admin.html).
 // Toda a autorização real acontece no Worker; esta interface só reflete o que a API permite.
 
-import { createApi } from '../core/api.js?v=20261222-audit';
+import { createApi } from '../core/api.js?v=20261222-sessao';
 import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core/dom.js?v=20261217-homologado';
 import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js?v=20261217-homologado';
 import { createAdminAuth, createDemoAuth } from './auth.js?v=20261221-retomada';
 import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261221-retomada';
-import { MultipartUpload, pendingStore, discardUpload, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-cancelamento';
+import { MultipartUpload, pendingStore, discardUpload, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-sessao';
 import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261221-retomada';
 
 let api;
@@ -27,6 +27,10 @@ const state = {
 const uploads = new Map();  // eventId → [{ id, file, upload, kind, title, filmId, status }]
 let uploadSeq = 0;
 let wakeLock = null;
+let signedOut = false;
+let navigation = 0;
+let storageRequest = 0;
+let reflectedUploads = new Set();
 
 /* ======================= Utilidades ======================= */
 
@@ -84,7 +88,11 @@ function storageLevel(ratio) {
 function localReservedBytes() {
   let total = 0;
   for (const list of uploads.values()) {
-    for (const item of list) if (item.upload && !['completed', 'canceled'].includes(item.upload.state)) total += item.file.size - item.upload.uploadedBytes;
+    for (const { upload, resume, file } of list) {
+      // A reserva é do arquivo inteiro, até mesmo quando algumas partes já chegaram.
+      if (!upload || resume || reflectedUploads.has(upload.uploadId)) continue;
+      if (upload.state === 'checking' || (upload.uploadId && !['completed', 'canceled'].includes(upload.state))) total += file.size;
+    }
   }
   return total;
 }
@@ -135,16 +143,29 @@ function gate(title, text = '', actions = [], spinning = false) {
   setChildren($('#gate-actions'), actions);
 }
 
+function endSession() {
+  signedOut = true;
+  for (const dialog of $$('dialog[open]')) dialog.close('cancel');
+  $('#ln-pin').value = '';
+  clearLinkResult();
+  for (const list of uploads.values()) for (const item of list) item.upload?.pause();
+  gate('Sessão encerrada', 'Você saiu do painel. Entre novamente para continuar.', [h('a', { class: 'btn btn-gold', href: '../admin.html', target: '_top' }, 'Ir para o painel')]);
+}
+
 async function checkAccess() {
   gate('Verificando acesso…', '', [], true);
   const session = await auth.session().catch(() => null);
+  if (signedOut) return;
   if (!session) {
     return gate('Entre pelo painel administrativo', 'As entregas usam a mesma conta do painel do site. Faça login e volte para esta página.',
       [h('a', { class: 'btn btn-gold', href: '../admin.html', target: '_top' }, 'Ir para o painel')]);
   }
   try {
-    state.storage = await api.get('/admin/storage');
+    const storage = await api.get('/admin/storage');
+    if (signedOut) return;
+    state.storage = storage;
   } catch (error) {
+    if (signedOut) return;
     if (error.code === 'unauthorized') return gate('Sessão expirada', 'Entre novamente pelo painel administrativo.', [h('a', { class: 'btn btn-gold', href: '../admin.html', target: '_top' }, 'Ir para o painel')]);
     if (error.code === 'forbidden') return gate('Acesso não autorizado', 'Sua conta não tem permissão para gerenciar entregas. Peça ao proprietário para liberar o acesso.', [h('a', { class: 'btn btn-ghost', href: '../admin.html', target: '_top' }, 'Voltar ao painel')]);
     const notReady = error.code === 'not_found' || error.status === 404 || error.code === 'invalid_response';
@@ -164,14 +185,25 @@ async function checkAccess() {
 
 async function loadEvents(force = false) {
   if (state.eventsLoaded && !force) return state.events;
+  const page = navigation;
   const data = await api.get('/admin/events');
+  if (signedOut || page !== navigation) return state.events;
   state.events = Array.isArray(data) ? data : (data?.events || []);
   state.eventsLoaded = true;
   return state.events;
 }
 
 async function refreshStorage() {
-  try { state.storage = await api.get('/admin/storage'); renderStorageWidgets(); } catch (_) { /* mantém último valor */ }
+  const request = ++storageRequest;
+  // Só descontar localmente reservas confirmadas antes da consulta, já incluídas pelo banco.
+  const known = new Set([...uploads.values()].flat().map(item => item.upload?.uploadId).filter(Boolean));
+  try {
+    const storage = await api.get('/admin/storage');
+    if (request !== storageRequest || signedOut) return;
+    state.storage = storage;
+    reflectedUploads = known;
+    renderStorageWidgets();
+  } catch (_) { /* mantém último valor */ }
 }
 
 function findEvent(id) { return state.events.find(ev => String(ev.id) === String(id)); }
@@ -239,6 +271,7 @@ const ROUTES = [
 
 function route() {
   if (document.body.dataset.gate !== 'open') return;
+  navigation++;
   const hash = location.hash || '#/visao-geral';
   for (const [pattern, handler] of ROUTES) {
     const match = hash.match(pattern);
@@ -527,10 +560,15 @@ async function deleteEvent(ev) {
 /* ======================= Detalhe da entrega ======================= */
 
 async function showEvent(id) {
+  const page = navigation;
   const view = $('#view-event');
   activate('event', { kicker: 'Entrega', title: 'Carregando…', nav: 'events' });
   loading(view);
-  try { await loadEvents(); } catch (error) { return failure(view, error, () => showEvent(id)); }
+  try { await loadEvents(); } catch (error) {
+    if (!signedOut && page === navigation) failure(view, error, () => showEvent(id));
+    return;
+  }
+  if (signedOut || page !== navigation) return;
   const ev = findEvent(id);
   if (!ev) {
     activate('event', { kicker: 'Entrega', title: 'Entrega não encontrada', nav: 'events' });
@@ -740,7 +778,7 @@ function renderPending(ev, wrap, queue) {
           if (!await confirmAction({ title: 'Descartar envio interrompido?', text: `As partes já enviadas de "${entry.name}" serão apagadas.`, ok: 'Descartar' })) return;
           const buttons = li.querySelectorAll('button');
           for (const button of buttons) button.disabled = true;
-          if (await discardUpload(api, entry.uploadId)) li.remove();
+          if (await discardUpload(api, entry.uploadId)) { li.remove(); refreshStorage(); }
           else {
             for (const button of buttons) button.disabled = false;
             toast('O servidor não confirmou o descarte. Tente descartar novamente.', 'error');
@@ -856,6 +894,8 @@ function startUpload(ev, item) {
   const upload = new MultipartUpload({ api, file: item.file, eventId: ev.id, kind: item.kind, title: item.title.trim(), filmId: item.filmId, resume: item.resume || null, putPart });
   item.upload = upload;
   upload.addEventListener('change', e => {
+    // A reserva iniciada antes de sair pode ter acabado de receber seu identificador.
+    if (signedOut && ['uploading', 'offline'].includes(e.detail.state)) return upload.pause();
     renderUploadProgress(ev, item, e.detail);
     renderStorageWidgets();
     updateWakeLock();
@@ -893,7 +933,7 @@ function renderUploadProgress(ev, item, snap) {
   if (!['completed', 'canceled', 'completing', 'canceling'].includes(snap.state)) {
     actions.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: async () => {
       const ok = await confirmAction({ title: 'Cancelar envio?', text: `As partes já enviadas de "${item.file.name}" serão descartadas. Será preciso começar do zero.`, ok: 'Cancelar envio' });
-      if (ok && await u.cancel()) { removeItem(ev, item); setTimeout(() => item.el?.remove(), 600); }
+      if (ok && await u.cancel()) { removeItem(ev, item); refreshStorage(); setTimeout(() => item.el?.remove(), 600); }
     } }, 'Cancelar'));
   }
 
@@ -984,6 +1024,7 @@ function openLinkDialog(ev) {
 
 async function submitLink(e) {
   e.preventDefault();
+  const page = navigation;
   const form = e.target;
   const ev = state.editing;
   const requestedExpiry = endOfDayIso(form.expires_at.value);
@@ -1005,6 +1046,11 @@ async function submitLink(e) {
   button.disabled = true; button.dataset.loading = 'true';
   try {
     const link = await api.post('/admin/events/' + encodeURIComponent(ev.id) + '/links', body);
+    if (signedOut) return;
+    if (page !== navigation || ev !== state.editing) {
+      toast('Link criado na entrega anterior. Volte a ela para revisar os links ativos.', 'info');
+      return;
+    }
     const url = link.url || (link.token ? location.origin + '/delivery/#t=' + encodeURIComponent(link.token) : '');
     const stored = { ...link, label: link.label ?? body.label, expires_at: link.expires_at || expires, require_pin: link.require_pin ?? body.require_pin, created_at: link.created_at || new Date().toISOString() };
     delete stored.token; delete stored.url; delete stored.pin;
@@ -1016,10 +1062,17 @@ async function submitLink(e) {
     const box = document.querySelector('#view-event:not([hidden]) .links-box');
     if (box) renderLinks(ev, box);
   } catch (error) {
-    if (!showFieldErrors(form, error.details?.fields || {})) $('#link-form-error').textContent = errorText(error);
+    if (!signedOut && page === navigation && ev === state.editing &&
+        !showFieldErrors(form, error.details?.fields || {})) $('#link-form-error').textContent = errorText(error);
   } finally {
     button.disabled = false; delete button.dataset.loading;
   }
+}
+
+function clearLinkResult() {
+  $('#lr-url').value = '';
+  $('#lr-pin').value = '';
+  $('#lr-whatsapp').removeAttribute('href');
 }
 
 function showLinkResult(ev, url, pin) {
@@ -1114,11 +1167,7 @@ function bindStatic() {
     setTimeout(() => { btn.textContent = 'Copiar'; }, 2200);
   }));
   $('#link-dialog').addEventListener('close', () => { $('#ln-pin').value = ''; });
-  $('#link-result-dialog').addEventListener('close', () => {
-    $('#lr-url').value = '';
-    $('#lr-pin').value = '';
-    $('#lr-whatsapp').removeAttribute('href');
-  });
+  $('#link-result-dialog').addEventListener('close', clearLinkResult);
   $('#event-search').addEventListener('input', e => { state.query = e.target.value; renderEventList(); });
   $('#event-filter').addEventListener('click', e => {
     const btn = e.target.closest('[data-filter]');
@@ -1160,8 +1209,15 @@ async function init() {
     } catch (_) {
       return gate('Não foi possível carregar a autenticação', 'Verifique sua conexão e recarregue a página.', [h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => location.reload() }, 'Recarregar')]);
     }
-    api = createApi({ getToken: () => auth.getToken(), onUnauthorized: () => auth.refresh() });
-    auth.onSignedOut(() => gate('Sessão encerrada', 'Você saiu do painel. Entre novamente para continuar.', [h('a', { class: 'btn btn-gold', href: '../admin.html', target: '_top' }, 'Ir para o painel')]));
+    api = createApi({
+      getToken: async () => {
+        const token = !signedOut && await auth.getToken();
+        if (signedOut || !token) throw Object.assign(new Error('Sessão encerrada'), { code: 'unauthorized', status: 401 });
+        return token;
+      },
+      onUnauthorized: () => !signedOut && auth.refresh()
+    });
+    auth.onSignedOut(endSession);
   }
   checkAccess();
 }
