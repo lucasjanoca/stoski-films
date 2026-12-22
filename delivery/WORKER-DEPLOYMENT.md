@@ -32,6 +32,13 @@ Em 18/12/2026, foi publicada uma nova versão do Worker de homologação com o c
 
 Em 20/12/2026, a chave de serviço exclusiva foi instalada, com a versão isolada atualizada para 73853b77 e a flag preservada. O banco de homologação foi reativado e recebeu as funções de reserva e autorização equivalentes à produção, cota de 500 GB e contagens administrativas. Cron isolado configurado no minuto 27 de cada hora; produção mantém o minuto 17. A galeria abriu um link sintético de 1.540.000 bytes, confirmou download do R2 e perda de acesso após revogação. O pacote ZIP64 local foi validado separadamente em testes automatizados; o seletor de salvamento nativo não funcionou no navegador remoto. Não reutilizar a chave de produção nem promover a versão antiga.
 
+## Retenção de 30 dias (22/12/2026)
+
+- Muda somente o backend: `listUploads`, `purgeEvent`, `sweepOrphans` e `cleanup`, a listagem de entregas pela função `stoski_delivery_overview` e a remoção do objeto se um envio terminar com a entrega já encerrada. Rotas, contrato, bindings, secrets, cron e flag continuam iguais.
+- **Exige a migração `20261222050000` antes do deploy**: sem ela, a rotina e a lista do painel falham.
+- Publicar só o conteúdo (`PUT /accounts/{conta}/workers/scripts/{nome}/content`), que preserva secrets, bindings, rota e cron, e conferir os settings depois. SHA-256 do módulo sem a quebra de linha final: produção `fdb42c4cf3aefadfdf19edd2c7b160cf5a70edb4220bcd8121c85f00fd72872f`; homologação `6c5225347cb61b85b686ebfd57c495fecc3296555b10030e5d4289d4451a1cfb`.
+- O código-fonte continua fora deste repositório público. Teste local: `WORKER=/caminho/worker.mjs R2_ACCOUNT_ID=... node delivery/tests/retention.mjs`.
+
 ## Referências
 
 - https://developers.cloudflare.com/workers/configuration/compatibility-flags/

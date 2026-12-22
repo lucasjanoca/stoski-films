@@ -1,4 +1,6 @@
-# Stoski Films — roteiro de publicação (PR #13)
+# Stoski Films — roteiro de publicação (PR #13, concluído em 22/12/2026)
+
+> A publicação da retenção de 30 dias tem roteiro próprio em `docs/RETENCAO.md`.
 
 Nenhum passo abaixo deve ser executado sem autorização expressa do Lucas. Duração estimada: 30 a 40 minutos, mais a espera do cron.
 

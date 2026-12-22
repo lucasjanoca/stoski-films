@@ -14,9 +14,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@400;500;600&family=Playfair+Display:ital,wght@1,500&display=swap">
   <link rel="stylesheet" href="css/delivery-base.css?v=20261221">
-  <link rel="stylesheet" href="css/admin.css?v=20261222-audit">
+  <link rel="stylesheet" href="css/admin.css?v=20261222-retencao">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
-  <script type="module" src="js/admin/main.js?v=20261222-audit"></script>
+  <script type="module" src="js/admin/main.js?v=20261222-retencao"></script>
 </head>
 <body class="dl dl-admin" data-gate="checking">
   <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -71,9 +71,10 @@
           </label>
           <div class="segmented" role="group" aria-label="Filtrar por situação" id="event-filter">
             <button type="button" data-filter="all" aria-pressed="true">Todas</button>
-            <button type="button" data-filter="active" aria-pressed="false">Ativas</button>
+            <button type="button" data-filter="active" aria-pressed="false">Disponíveis</button>
             <button type="button" data-filter="expiring" aria-pressed="false">Expirando</button>
-            <button type="button" data-filter="expired" aria-pressed="false">Expiradas</button>
+            <button type="button" data-filter="expired" aria-pressed="false">Em retenção</button>
+            <button type="button" data-filter="closed" aria-pressed="false">Exclusões</button>
           </div>
         </div>
         <div id="event-list" class="event-list" aria-live="polite"></div>
@@ -98,6 +99,7 @@
         <div class="field"><label for="ev-expires">Acesso disponível até</label><input id="ev-expires" name="expires_at" type="date" required><p class="field-error" data-error-for="expires_at"></p></div>
         <div class="field expiry-shortcuts"><span class="expiry-label" id="ev-expiry-label">Atalhos de validade</span><div class="chips" id="ev-expiry-chips" role="group" aria-labelledby="ev-expiry-label"><button type="button" class="chip" data-days="30" aria-pressed="false"><span>30 dias</span></button><button type="button" class="chip" data-days="60" aria-pressed="false"><span>60 dias</span></button><button type="button" class="chip" data-days="90" aria-pressed="false"><span>90 dias</span></button></div></div>
       </div>
+      <p class="notice notice-warn"><span>Você escolhe até quando o cliente acessa. Depois do vencimento, os arquivos ficam guardados por mais 30 dias, sem acesso do cliente, e você ainda pode reativar a entrega. Terminado esse prazo, são excluídos permanentemente e não podem ser recuperados.</span></p>
       <p class="field-error" id="event-form-error" role="alert"></p>
       <div class="dialog-actions">
         <button class="btn btn-ghost" type="button" data-close>Cancelar</button>

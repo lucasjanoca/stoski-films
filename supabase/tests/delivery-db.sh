@@ -79,6 +79,18 @@ q -c "select stoski_delivery_cleanup_metadata()" >/dev/null
 is "retenção desligada não apaga nada" "$(q -c "select count(*) from stoski_delivery_events")" 2
 q -c "insert into stoski_delivery_audit(event_id,action) values('$E2','x'),('00000000-0000-4000-8000-0000000000e1','x'); update stoski_delivery_events set deleting=true where id='$E2'"
 is "encerrar grava closed_at" "$(q -c "select closed_at is not null from stoski_delivery_events where id='$E2'")" t
+# Retenção de 30 dias (20261222050000): os cenários com Worker e R2 ficam em delivery/tests/retention.mjs
+cp "$HERE"/rollback/*.sql "$D/m/"; chmod a+r "$D"/m/*
+q -f "$D"/m/20261222050000_stoski*.sql; q -f "$D"/m/20261222050000_stoski*.sql 2>/dev/null; echo "ok - retenção aplica e reaplica"
+q -c "insert into stoski_delivery_clients(id,name) values('00000000-0000-4000-8000-0000000000a9','ret'); insert into stoski_delivery_events(id,client_id,title,expires_at) select ('00000000-0000-4000-9000-00000000000'||i)::uuid,'00000000-0000-4000-8000-0000000000a9','r'||i,now()-(array[-1,0.01,29.99,30.01])[i]*interval '24 hours' from generate_series(1,4) i"
+is "só a entrega com 30 dias completos entra na exclusão" "$(q -c "select stoski_delivery_claim_expired(); select string_agg(title,',') from stoski_delivery_events where deleting and title like 'r%'" | tail -1)" r4
+is "o banco recusa exclusão antecipada" "$(q -c "update stoski_delivery_events set deleting=true,purge_reason='expired' where title='r3'" 2>&1 | grep -c 'ainda não terminou')" 1
+is "o banco recusa reativar exclusão iniciada" "$(q -c "update stoski_delivery_events set expires_at=now()+interval '9 days' where title='r4'" 2>&1 | grep -c 'já começou')" 1
+is "a retenção não pode ficar abaixo de 30 dias" "$(q -c "update stoski_delivery_quota set retention_days=29" 2>&1 | grep -c 'violates check')" 1
+is "funções só para o servidor" "$(q -c "select count(*) from pg_proc p where proname ~ 'stoski_delivery_(purge|loose|orphans|overview|claim)' and (has_function_privilege('anon',p.oid,'execute') or has_function_privilege('authenticated',p.oid,'execute') or not has_function_privilege('service_role',p.oid,'execute'))")" 0
+q -f "$D/m/20261222050000_down.sql"
+is "a reversão mantém os 30 dias" "$(q -c "select stoski_delivery_claim_expired(); select count(*) from stoski_delivery_events where deleting and title in ('r1','r2','r3')" | tail -1)" 0
+q -c "delete from stoski_delivery_audit where event_id in (select id from stoski_delivery_events where title ~ '^r[1-4]$'); delete from stoski_delivery_events where title ~ '^r[1-4]$'; delete from stoski_delivery_clients where name='ret'"
 is "envios em andamento de entrega encerrada são liberados" "$(q -c "select count(*) from stoski_delivery_cleanup_files()")" 10
 q -c "update stoski_delivery_quota set metadata_grace_days=30; select stoski_delivery_cleanup_metadata()" >/dev/null
 is "30 dias: entrega recém-encerrada permanece" "$(q -c "select count(*) from stoski_delivery_events")" 2
@@ -98,7 +110,7 @@ is "reversão restaura cleanup_metadata" "$(sum stoski_delivery_cleanup_metadata
 is "reversão restaura verify" "$(sum stoski_delivery_verify)" 0f254570b59784533c7284ebf5cfdbb5
 is "reversão remove o gatilho e volta a 24 h" "$(q -c "select (select count(*) from pg_trigger where tgname='stoski_delivery_mark_closed')||' '||column_default from information_schema.columns where table_name='stoski_delivery_files' and column_name='expires_at'")" "0 (now() + '24:00:00'::interval)"
 is "reversão preserva os dados" "$(q -c "select count(*) from stoski_delivery_clients where name='preservado'")" 1
-q -f "$D"/m/20261221233000_stoski*.sql; q -f "$D"/m/20261222003000_stoski*.sql; echo "ok - migrações reaplicam depois da reversão"
+q -f "$D"/m/20261221233000_stoski*.sql; q -f "$D"/m/20261222003000_stoski*.sql; q -f "$D"/m/20261222050000_stoski*.sql; echo "ok - migrações reaplicam depois da reversão"
 # Recuperação completa a partir da cópia
 q -c "truncate stoski_delivery_audit,stoski_delivery_sessions,stoski_delivery_links,stoski_delivery_files,stoski_delivery_films,stoski_delivery_events,stoski_delivery_clients"
 { echo "create temp table copia(j jsonb); insert into copia values (\$cp\$$(cat "$D/copia.json")\$cp\$);"; cat "$D/m/restore.sql"; echo "delete from pg_temp.copia;"; } | q

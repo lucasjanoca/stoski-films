@@ -93,11 +93,15 @@ function seed(state) {
       event_date: '2026-09-05', location: 'Cerquilho — SP', status: 'active',
       expires_at: iso(now + 5 * DAY), created_at: iso(now - 85 * DAY), file_count: 4, total_bytes: 96.4 * GB, active_links: 1 },
     { id: 'ev3', title: 'Formatura Medicina 2026', client_name: 'Comissão Med 26', client_email: 'comissao@exemplo.invalid', client_phone: '',
-      event_date: '2026-08-22', location: 'Sorocaba — SP', status: 'expired',
+      event_date: '2026-08-22', location: 'Sorocaba — SP', status: 'retention',
       expires_at: iso(now - 3 * DAY), created_at: iso(now - 93 * DAY), file_count: 6, total_bytes: 212.7 * GB, active_links: 0 },
     { id: 'ev4', title: 'Casamento civil', client_name: 'Lia & Tomás', client_email: '', client_phone: '(15) 90000-0004',
       event_date: '2026-11-28', location: 'Tietê — SP', status: 'active',
-      expires_at: iso(now + 89 * DAY), created_at: iso(now - 1 * DAY), file_count: 0, total_bytes: 0, active_links: 0 }
+      expires_at: iso(now + 89 * DAY), created_at: iso(now - 1 * DAY), file_count: 0, total_bytes: 0, active_links: 0 },
+    { id: 'ev5', client_name: 'Entrega em exclusão', client_email: '', title: 'Aniversário fictício', status: 'purge_failed', deleting: true,
+      expires_at: iso(now - 30.2 * DAY), created_at: iso(now - 60 * DAY), purge_attempts: 1, purge_next_at: iso(now + 0.03 * DAY), file_count: 2, total_bytes: 8.2 * GB, active_links: 0 },
+    { id: 'ev6', client_name: 'Entrega já excluída', client_email: '', title: 'Formatura fictícia', status: 'purged', deleting: true,
+      expires_at: iso(now - 45 * DAY), created_at: iso(now - 135 * DAY), purged_at: iso(now - 15 * DAY), purged_files: 5, purged_bytes: 74.5 * GB, file_count: 0, total_bytes: 0, active_links: 0 }
   ];
   const files = {
     ev1: [
@@ -166,13 +170,13 @@ export function createDemoAdminTransport(state) {
       const e = ev(m[1]);
       if (method === 'PATCH') {
         Object.assign(e, body);
-        if (body.expires_at) e.status = new Date(body.expires_at) > Date.now() ? 'active' : 'expired';
+        if (body.expires_at) e.status = new Date(body.expires_at) > Date.now() ? 'available' : 'retention';
         log(body.expires_at ? 'event.extended' : 'event.updated', e.id);
         return clone(e);
       }
       if (method === 'DELETE') {
         db.storage.used_bytes -= e.total_bytes || 0;
-        db.events = db.events.filter(x => x !== e); log('event.deleted', e.id, e.client_name);
+        e.status = 'purging'; e.deleting = true; e.purge_reason = 'manual'; log('event.deleted', e.id, e.client_name);
         return { deleted: true };
       }
     }
