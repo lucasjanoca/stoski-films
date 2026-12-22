@@ -8,7 +8,9 @@ Atualizado em 22/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Homologação em produção com entregas fictícias (`TEST_RESULTS.md`) e limpeza conferida no banco e no R2.
 - [x] Nenhum link ativo; entrega "Aniversário" revogada e preservada.
 - [x] Retenção de dados pessoais aprovada com condições, sem ativação (`docs/RETENCAO.md`).
-- [ ] HTTPS, TLS 1.2 e HSTS na Cloudflare: autorizado, falta aplicar (`SECURITY.md`).
+- [x] Release v1.0.1 com título e notas; tag no commit homologado.
+- [x] HTTPS obrigatório e TLS mínimo 1.2 na Cloudflare.
+- [ ] HSTS: ativo e sem subdomínios, mas as páginas enviam 1 ano em vez do 1 mês configurado. Manter ou ajustar a regra de cabeçalhos (`SECURITY.md`).
 
 Adiado por decisão do Lucas: backup (kit pronto, **não instalado**), contrato e revisão jurídica.
 
