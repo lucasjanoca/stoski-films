@@ -67,7 +67,7 @@ const fail = (status, code, message = '', details) => ({ status, contentType: 'a
 
 async function noOverflow(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert(overflow <= 1, 'Rolagem horizontal de ' + overflow + 'px');
+  assert(overflow <= 1, 'Rolagem horizontal de ' + overflow + 'px em ' + await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && e.offsetParent).slice(0, 6).map(e => e.tagName + '.' + e.className).join(' ')));
 }
 async function shot(page, name) {
   if (!SHOTS) return;
@@ -666,6 +666,102 @@ async function adminTests() {
     const patch = db.calls.find(c => c.key === 'PATCH /admin/events/ev2');
     const days = (new Date(patch.body.expiresAt) - Date.now()) / 86400000;
     assert(days > 33 && days < 36, 'nova validade ≈ 34 dias, obtido ' + days.toFixed(1));
+    await close(page);
+  });
+
+  const retentionDb = () => {
+    const db = adminDb(), base = { client_name: 'Cliente', client_email: '', deleting: false, active_links: 0, created_at: future(-60), file_count: 2, total_bytes: 3 * GB };
+    db.events = [
+      { ...base, id: 'ok1', title: 'Vigente', client_name: 'Vigente', status: 'available', expires_at: future(40), purge_at: future(70) },
+      { ...base, id: 'ret1', title: 'Retida', client_name: 'Retida', status: 'retention', expires_at: future(-10), purge_at: future(20) },
+      { ...base, id: 'run1', title: 'Excluindo', client_name: 'Excluindo', status: 'purging', deleting: true, expires_at: future(-31), purge_at: future(-1), purge_reason: 'expired', purge_attempts: 1 },
+      { ...base, id: 'err1', title: 'Falhou', client_name: 'Falhou', status: 'purge_failed', deleting: true, expires_at: future(-31), purge_at: future(-1), purge_reason: 'expired', purge_attempts: 2, purge_next_at: future(0.05) },
+      { ...base, id: 'end1', title: 'Encerrada', client_name: 'Encerrada', status: 'purged', deleting: true, expires_at: future(-45), purge_at: future(-15), purged_at: future(-15), purged_files: 2, purged_bytes: 3 * GB, file_count: 0, total_bytes: 0 }
+    ];
+    db.files.ret1 = [{ id: 'r1', film_id: 'f1', title: 'O filme', kind: 'original', filename: 'Filme.mov', size_bytes: 3 * GB, status: 'ready' }];
+    return db;
+  };
+
+  await test('retenção: lista mostra as cinco situações e o filtro separa cada grupo', async () => {
+    const page = await adminPage();
+    await adminApi(page, retentionDb());
+    await page.goto(BASE + '/delivery/admin.html#/entregas');
+    await page.waitForSelector('.event-row');
+    const pills = () => page.$$eval('.event-row .pill', els => els.map(e => e.textContent).sort().join('|'));
+    eq(await pills(), ['Acesso expirado — em retenção', 'Disponível', 'Exclusão em processamento', 'Falha na exclusão'].sort().join('|'), 'todas (menos as já excluídas)');
+    await page.click('[data-filter="expired"]'); eq(await pills(), 'Acesso expirado — em retenção', 'em retenção');
+    await page.click('[data-filter="active"]'); eq(await pills(), 'Disponível', 'disponíveis');
+    await page.click('[data-filter="closed"]'); eq(await pills(), 'Exclusão definitiva|Exclusão em processamento|Falha na exclusão', 'exclusões');
+    await close(page);
+  });
+
+  await test('retenção: reativar pede confirmação, envia a nova data e abre a criação do link', async () => {
+    const page = await adminPage();
+    const db = retentionDb();
+    await adminApi(page, db, { 'PATCH /admin/events/ret1': body => { Object.assign(db.events[1], { expires_at: body.expiresAt, status: 'available', purge_at: null }); } });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ret1');
+    await page.waitForSelector('.expiry-facts');
+    const text = await page.textContent('#view-event');
+    for (const part of ['Disponibilizada em', 'Vencimento do acesso', 'Exclusão definitiva prevista', '20 dias restantes', '3,0 GB', 'excluídos permanentemente e não poderão ser recuperados', 'Filme.mov']) assert(text.includes(part), 'faltou: ' + part);
+    assert(!text.includes('Criar link') && !(await page.$('.dropzone, .upload-queue')), 'sem envio nem link durante a retenção');
+    await page.click('.expiry .chip:has-text("30 dias")');
+    await page.click('#confirm-ok');
+    await page.waitForSelector('#link-dialog[open]');
+    const days = (new Date(db.calls.find(c => c.key.startsWith('PATCH')).body.expiresAt) - Date.now()) / 86400000;
+    assert(days > 29 && days < 32, 'conta a partir de hoje: ' + days);
+    assert((await page.textContent('#view-event')).includes('Disponível'), 'situação atualizada');
+    await close(page);
+  });
+
+  await test('retenção: se a exclusão começar antes, a reativação é recusada e a tela mostra a situação real', async () => {
+    const page = await adminPage();
+    const db = retentionDb();
+    await adminApi(page, db, { 'PATCH /admin/events/ret1': () => { Object.assign(db.events[1], { status: 'purging', deleting: true }); return fail(409, 'EVENT_CHANGED'); } });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ret1');
+    await page.click('.expiry .chip:has-text("7 dias")');
+    await page.click('#confirm-ok');
+    await page.waitForFunction(() => document.querySelector('#view-event').textContent.includes('Exclusão em processamento'));
+    assert(!(await page.$('.expiry .chip')), 'sem opção de reativar');
+    await close(page);
+  });
+
+  await test('exclusão em processamento, com falha e concluída: sem ações e sem buscar arquivos', async () => {
+    const page = await adminPage();
+    const db = retentionDb();
+    await adminApi(page, db);
+    for (const [id, part] of [['run1', 'não pode ser interrompida'], ['err1', 'Próxima tentativa automática'], ['end1', 'Não é possível recuperar']]) {
+      await page.goto(BASE + '/delivery/admin.html#/entregas/' + id);
+      await page.waitForFunction(t => document.querySelector('#view-event').textContent.includes(t), part);
+      assert(!(await page.$('.panel-danger, .expiry .chip')), id + ' sem ações');
+    }
+    assert(!db.calls.some(c => /\/(files|links)$/.test(c.key)), 'não consulta arquivos de entrega encerrada');
+    await page.goto(BASE + '/delivery/admin.html#/visao-geral');
+    await page.waitForSelector('#ret-h');
+    assert((await page.textContent('#view-overview')).includes('falha na exclusão'), 'alerta na visão geral');
+    await close(page);
+  });
+
+  await test('retenção no celular sem rolagem horizontal', async () => {
+    const page = await adminPage({ mobile: true });
+    await adminApi(page, retentionDb());
+    for (const hash of ['visao-geral', 'entregas', 'entregas/ret1', 'entregas/err1', 'entregas/end1']) {
+      await page.goto(BASE + '/delivery/admin.html#/' + hash);
+      await page.waitForTimeout(250);
+      await noOverflow(page);
+      await shot(page, 'retencao-celular-' + hash.replace('/', '-'));
+    }
+    await close(page);
+  });
+
+  await test('servidor anterior (sem os campos novos): o painel calcula a retenção sozinho', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    db.events = [{ id: 'old1', title: 'Antiga', client_name: 'Antiga', deleting: false, expires_at: future(-2) }];
+    db.files.old1 = [];
+    await adminApi(page, db);
+    await page.goto(BASE + '/delivery/admin.html#/entregas/old1');
+    await page.waitForSelector('.expiry-facts');
+    assert((await page.textContent('#view-event')).includes('28 dias restantes'), 'calcula 30 dias');
     await close(page);
   });
 

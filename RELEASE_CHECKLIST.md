@@ -1,6 +1,6 @@
 # Stoski Films — checklist de liberação
 
-Atualizado em 21/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
+Atualizado em 22/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
 
 ## Pronto
 
@@ -10,7 +10,7 @@ Atualizado em 21/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Sala de Cinema: telão, tela cheia pelo player, celular e computador, download original, estados de acesso negado.
 - [x] Sala de Cinema: contato no Instagram oficial (@stoski_films) em nova aba; seção de ZIP oculta quando indisponível; dicas recolhidas.
 - [x] Limites: 500 GB no total e 50 GB por arquivo.
-- [x] Retenção: cada entrega vale 90 dias por padrão (dá para prorrogar +30/+60/+90) e o cron do Worker apaga os filmes do R2 automaticamente quando a validade termina (funções `stoski_delivery_claim_expired` e `stoski_delivery_cleanup_files`, conferidas em 17/12/2026).
+- [x] Prazo: o Henrique escolhe a validade de cada entrega (90 dias por padrão). Depois do vencimento, os arquivos ficam mais 30 dias em retenção e então são excluídos.
 - [x] Teste real ponta a ponta em produção (ver `TEST_RESULTS.md`).
 - [x] 28/28 testes automatizados (API simulada; não equivalem a um teste de arquivo de 50 GB).
 - [x] Versão candidata publicada na `main` (referência `d6577cc`); deploy e verificação de qualidade concluídos.
@@ -60,14 +60,14 @@ Entra em produção ao fazer merge na `main`:
 
 Precisa de autorização separada (banco de produção, já aplicada e testada em homologação):
 
-- [ ] `supabase/migrations/20261221233000_stoski_delivery_upload_window_and_pin_reset.sql`: prazo do envio de 24 h para 72 h e contador de PIN zerado no acerto.
-- [ ] `supabase/migrations/20261222003000_stoski_delivery_retention_and_cleanup.sql`: libera envios de entregas encerradas, evita fila travada por falhas e cria a retenção de metadados, **desligada**. Aplicar depois da anterior.
-- [ ] Decidir em quantos dias apagar nome, e-mail e links de entregas encerradas (sugestão: 30) e só então ligar `metadata_grace_days`.
+- [x] (aplicada em produção em 22/12) `supabase/migrations/20261221233000_stoski_delivery_upload_window_and_pin_reset.sql`: prazo do envio de 24 h para 72 h e contador de PIN zerado no acerto.
+- [x] (aplicada em produção em 22/12) `supabase/migrations/20261222003000_stoski_delivery_retention_and_cleanup.sql`: libera envios de entregas encerradas, evita fila travada por falhas e cria a retenção de metadados, **desligada**. Aplicar depois da anterior.
+- [ ] Decidir em quantos dias apagar nome e e-mail de entregas encerradas (sugestão: 30) e só então ligar `metadata_grace_days`.
 
 Precisa do Henrique ou do Lucas:
 
 - [ ] Google Auth Platform (opcional para o lançamento, afeta os outros sistemas InfoTech): preencher página inicial `https://infotech-io.com.br`, política `https://infotech-io.com.br/privacidade/`, domínio autorizado `infotech-io.com.br` e publicar. Não enviar logotipo, para não exigir verificação.
-- [ ] **Antes de divulgar comercialmente:** trocar ou retirar os três vídeos do portfólio, que são de terceiros: "Histórias a dois" (Kayode Fabunmi), "Presença" (festival Brutal Assault) e "Movimento" (Blender Studio). O filme em destaque é do canal Stoski films. Falta também uma imagem real de evento.
+- [x] Os três vídeos de terceiros saíram do portfólio (conferido em produção em 22/12). Novos trabalhos entram pelo painel, só com material autorizado.
 - [ ] Seletor nativo de salvamento do ZIP em Chrome e Edge reais (exige clique humano).
 - [ ] Revisar os títulos da página Serviços: hoje "Completão / Vídeo na íntegra / Completo.".
 
@@ -75,7 +75,19 @@ Melhorias futuras, sem vulnerabilidade comprovada:
 
 - [ ] Cada trecho reproduzido grava uma linha de auditoria; agrupar no Worker para poupar o banco gratuito.
 - [ ] A regra de ciclo de vida `filmes/` do R2 de produção não cobre os arquivos atuais (`delivery/v1/`). A exclusão depende só do cron. Não trocar o prefixo por `delivery/v1/`: a regra conta a idade do arquivo e apagaria filmes de entregas prorrogadas. Remover a regra antiga e usar a consulta de vigilância abaixo.
-- [ ] Remover o Worker de teste `stoski-r2-test-20261218-a7f4` e encerrar os PRs antigos 7 e 9, se não forem mais usados.
+- [x] Worker de teste `stoski-r2-test-20261218-a7f4` removido.
+- [ ] Encerrar os PRs antigos 7 e 9, se não forem mais usados.
+
+## Retenção de 30 dias — branch `feat/retencao-30-dias-20261222`
+
+Regra: vence o prazo escolhido → o cliente perde o acesso na hora → os arquivos ficam privados por mais 30 dias corridos, com reativação pelo painel → exclusão definitiva, só dada como concluída depois que o R2 confirma a pasta vazia. Detalhes e ordem em `docs/RETENCAO.md`.
+
+- [x] Banco: migração `20261222050000`, reversão que mantém os 30 dias e trava contra exclusão antecipada.
+- [x] Worker: exclusão por entrega, com confirmação, reserva, novas tentativas, auditoria e varredura diária de objetos sem registro.
+- [x] Painel: cinco situações, datas, dias restantes, espaço, reativação e avisos.
+- [x] Homologação: banco e Worker publicados e ensaiados com R2 real (ver `TEST_RESULTS.md`).
+- [x] Produção: migração aplicada e Worker `7e1bfad6` publicado em 22/12/2026, com autorização do Lucas. O site entra com o merge deste PR.
+- [ ] Política de Privacidade publicada em infotech-io.com.br: trocar o prazo das entregas pelo texto de `docs/politica-de-privacidade-infotech.md`.
 
 ## Revisão das migrações
 
@@ -91,10 +103,16 @@ Melhorias futuras, sem vulnerabilidade comprovada:
 Consulta de vigilância, somente leitura; o normal é zero nas duas colunas:
 
 ```sql
-select count(*) filter (where e.expires_at < now() - interval '3 hours') as filmes_vencidos_nao_apagados,
+select count(*) filter (where e.expires_at < now() - interval '30 days 12 hours') as filmes_retidos_alem_do_prazo,
        count(*) filter (where f.state <> 'ready' and f.expires_at < now() - interval '3 hours') as envios_presos
 from public.stoski_delivery_files f join public.stoski_delivery_events e on e.id = f.event_id;
 ```
+
+## Classificação das pendências — versão 1.0.0
+
+- **P0:** nenhuma.
+- **P1:** merge do painel de retenção (este PR).
+- **P2, não impedem o uso:** agrupar a auditoria de reprodução; remover a regra antiga `filmes/` do R2 e o esquema vazio `stoski_video`; prazo para apagar nome e e-mail; dados da tela de login do Google; encerrar os PRs 7 e 9; textos de Serviços; ensaio do ZIP e de um envio grande com pessoa no Chrome e no Edge; agendar o backup semanal.
 
 ## Plano de rollback
 
@@ -102,4 +120,4 @@ Roteiro completo, critérios e ordem em `docs/PUBLICACAO.md`. Resumo:
 
 1. Site: `git revert -m 1 <merge>` na `main`; o GitHub Pages republica em poucos minutos. Não há mudança de contrato com o Worker, então a versão anterior volta a funcionar sem outro ajuste.
 2. Banco (se a migração for aplicada): scripts testados em `supabase/rollback/`. Aplicá-las não apaga nada. Depois de ligar a retenção, os metadados já apagados não voltam.
-3. Worker: não foi alterado. Produção segue na versão `c31eea47`.
+3. Worker: voltar pela lista de versões da Cloudflare (`c31eea47` é a anterior à retenção). Com o banco novo, a versão antiga também respeita os 30 dias.

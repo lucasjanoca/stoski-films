@@ -37,6 +37,7 @@ const ERROR_TEXT = {
   forbidden: 'Sua conta não tem permissão para gerenciar entregas.',
   not_found: 'Registro não encontrado. Ele pode ter sido excluído.',
   conflict: 'Outra pessoa alterou este registro. Recarregue e tente novamente.',
+  event_changed: 'Esta entrega acabou de ser alterada ou entrou em exclusão. Recarregue e confira a situação.',
   rate_limited: 'Muitas ações seguidas. Aguarde alguns segundos.',
   storage_quota_exceeded: 'Cota de armazenamento atingida. Exclua arquivos antigos ou amplie a cota.',
   server_error: 'O servidor encontrou um problema. Tente novamente em instantes.'
@@ -52,13 +53,24 @@ function toast(message, tone = 'info') {
   setTimeout(() => { el.dataset.leaving = 'true'; setTimeout(() => el.remove(), 400); }, tone === 'error' ? 7000 : 4200);
 }
 
+/** Situação da entrega. `server` é o estado do banco; o vencimento é reavaliado aqui porque a tela pode ficar aberta. */
+const RETENTION_DAYS = 30;
+const purgeAt = ev => ev.purge_at || new Date(parseDate(ev.expires_at).getTime() + RETENTION_DAYS * 86400000).toISOString();
+const IRREVERSIBLE = `Depois do vencimento, os arquivos ficam guardados por mais ${RETENTION_DAYS} dias, sem acesso do cliente. Terminado esse prazo, são excluídos permanentemente e não podem ser recuperados.`;
+
 function eventStatus(ev) {
-  const days = daysUntil(ev.expires_at);
-  if (ev.status === 'expired' || (days !== null && days <= 0)) return { key: 'expired', label: 'Expirada' };
+  if (ev.status === 'purged') return { key: 'purged', label: 'Exclusão definitiva' };
+  if (ev.status === 'purge_failed') return { key: 'failed', label: 'Falha na exclusão' };
+  if (ev.status === 'purging' || ev.deleting) return { key: 'purging', label: 'Exclusão em processamento' };
   if (ev.status === 'draft') return { key: 'draft', label: 'Rascunho' };
-  if (days !== null && days <= 7) return { key: 'expiring', label: days === 1 ? 'Expira em até 24 h' : `Expira em ${days} dias` };
-  return { key: 'active', label: 'Ativa' };
+  const days = daysUntil(ev.expires_at);
+  if (days !== null && days <= 0) return parseDate(purgeAt(ev)) > Date.now()
+    ? { key: 'expired', label: 'Acesso expirado — em retenção' }
+    : { key: 'purging', label: 'Exclusão em processamento' };
+  if (days !== null && days <= 7) return { key: 'expiring', label: days === 1 ? 'Disponível · expira em até 24 h' : `Disponível · expira em ${days} dias` };
+  return { key: 'active', label: 'Disponível' };
 }
+const isClosed = ev => ['purging', 'failed', 'purged'].includes(eventStatus(ev).key);
 
 function statusPill(ev) {
   const s = eventStatus(ev);
@@ -264,7 +276,9 @@ async function showOverview() {
   } catch (error) { return failure(view, error, showOverview); }
 
   const events = state.events;
-  const active = events.filter(ev => eventStatus(ev).key !== 'expired');
+  const active = events.filter(ev => ['active', 'expiring', 'draft'].includes(eventStatus(ev).key));
+  const retained = events.filter(ev => eventStatus(ev).key === 'expired').sort((a, b) => parseDate(purgeAt(a)) - parseDate(purgeAt(b)));
+  const broken = events.filter(ev => eventStatus(ev).key === 'failed');
   const expiring = events.filter(ev => eventStatus(ev).key === 'expiring').sort((a, b) => parseDate(a.expires_at) - parseDate(b.expires_at));
   const files = events.reduce((s, ev) => s + (Number(ev.file_count) || 0), 0);
   const links = events.reduce((s, ev) => s + (Number(ev.active_links) || 0), 0);
@@ -278,7 +292,7 @@ async function showOverview() {
       h('div', {}, h('dt', {}, 'Arquivos concluídos'), h('dd', {}, formatBytes(used))),
       h('div', {}, h('dt', {}, 'Envios em andamento'), h('dd', {}, formatBytes(reserved))),
       h('div', {}, h('dt', {}, 'Livre'), h('dd', {}, quota ? formatBytes(Math.max(quota - used - reserved, 0)) : '—'))),
-    h('p', { class: 'panel-note' }, 'Arquivos de entregas expiradas são excluídos automaticamente pelo servidor.'));
+    h('p', { class: 'panel-note' }, `Entregas vencidas continuam ocupando espaço por mais ${RETENTION_DAYS} dias e depois são excluídas automaticamente.`));
 
   const stats = h('div', { class: 'stats' },
     stat('Entregas ativas', active.length),
@@ -294,14 +308,23 @@ async function showOverview() {
         h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => extendEvent(ev, 30) }, '+30 dias'))))
       : h('p', { class: 'panel-note' }, 'Nenhuma entrega expira nos próximos 7 dias.'));
 
+  const retainedPanel = retained.length ? h('section', { class: 'panel', 'aria-labelledby': 'ret-h' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'ret-h' }, 'Em retenção'), h('span', { class: 'pill', dataset: { tone: 'expired' } }, plural(retained.length, 'entrega', 'entregas'))),
+    h('p', { class: 'panel-note' }, 'O cliente já não tem acesso. Reative antes da data indicada; depois dela, os arquivos são excluídos para sempre.'),
+    h('ul', { class: 'mini-list' }, retained.slice(0, 6).map(ev => h('li', {},
+      h('a', { href: '#/entregas/' + encodeURIComponent(ev.id) }, h('strong', {}, ev.client_name || ev.title), h('span', {}, `Exclusão em ${formatDateTime(purgeAt(ev))}`)),
+      h('a', { class: 'btn btn-ghost btn-small', href: '#/entregas/' + encodeURIComponent(ev.id), 'aria-label': `Reativar ${ev.client_name || ev.title}` }, 'Reativar'))))) : null;
+  const failedNotice = broken.length ? h('div', { class: 'notice', role: 'alert', dataset: { tone: 'critical' } }, icon('alert'),
+    h('span', {}, `${plural(broken.length, 'entrega teve', 'entregas tiveram')} falha na exclusão dos arquivos. O sistema tenta de novo automaticamente; se continuar por mais de um dia, avise a InfoTech.`)) : null;
+
   const recent = h('section', { class: 'panel', 'aria-labelledby': 'rec-h' },
     h('div', { class: 'panel-head' }, h('h2', { id: 'rec-h' }, 'Entregas recentes'), h('a', { class: 'text-link', href: '#/entregas' }, 'Ver todas')),
     events.length
-      ? h('ul', { class: 'mini-list' }, events.slice(0, 5).map(ev => h('li', {},
+      ? h('ul', { class: 'mini-list' }, [...events].sort((a, b) => (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0)).slice(0, 5).map(ev => h('li', {},
         h('a', { href: '#/entregas/' + encodeURIComponent(ev.id) }, h('strong', {}, ev.client_name || ev.title), h('span', {}, ev.title)), statusPill(ev))))
       : emptyEvents());
 
-  setChildren(view, stats, h('div', { class: 'overview-grid' }, storagePanel, expiringPanel), recent);
+  setChildren(view, failedNotice, stats, h('div', { class: 'overview-grid' }, storagePanel, expiringPanel), retainedPanel, recent);
 }
 
 function stat(label, value, tone = '') {
@@ -324,26 +347,35 @@ async function showEvents() {
   renderEventList();
 }
 
+function rowDate(ev) {
+  const short = { day: '2-digit', month: 'short', year: 'numeric' };
+  if (ev.purged_at) return 'Excluída em ' + formatDate(ev.purged_at, short);
+  if (eventStatus(ev).key === 'expired') return 'Exclusão em ' + formatDate(purgeAt(ev), short);
+  return 'Até ' + formatDate(ev.expires_at, short);
+}
+
 function renderEventList() {
   const list = $('#event-list');
   const q = state.query.trim().toLowerCase();
   const filtered = state.events.filter(ev => {
     const key = eventStatus(ev).key;
     if (state.filter === 'active' && !(key === 'active' || key === 'expiring')) return false;
-    if (state.filter !== 'all' && state.filter !== 'active' && key !== state.filter) return false;
+    if (state.filter === 'closed' && !['purging', 'failed', 'purged'].includes(key)) return false;
+    if (state.filter === 'all' && key === 'purged' && !q) return false; // excluídas ficam só no filtro próprio e na busca
+    if (['expiring', 'expired'].includes(state.filter) && key !== state.filter) return false;
     if (!q) return true;
     return [ev.client_name, ev.title, ev.location, ev.client_email].some(v => String(v || '').toLowerCase().includes(q));
   });
   if (!state.events.length) return setChildren(list, emptyEvents());
-  if (!filtered.length) return setChildren(list, h('div', { class: 'empty' }, h('p', {}, 'Nenhuma entrega corresponde à busca.')));
+  if (!filtered.length) return setChildren(list, h('div', { class: 'empty' }, h('p', {}, state.filter === 'all' && !q ? 'Nenhuma entrega em andamento. As já excluídas estão no filtro “Exclusões”.' : 'Nenhuma entrega corresponde à busca.')));
   setChildren(list, filtered.map(ev => h('a', { class: 'event-row', href: '#/entregas/' + encodeURIComponent(ev.id) },
     h('div', { class: 'event-row-main' },
       h('strong', {}, ev.client_name || ev.title),
       h('span', {}, [ev.title, ev.event_date ? formatDate(ev.event_date, { day: '2-digit', month: 'short', year: 'numeric' }) : '', ev.location].filter(Boolean).join(' · '))),
     h('div', { class: 'event-row-meta' },
-      ev.file_count == null ? null : h('span', {}, plural(Number(ev.file_count), 'arquivo', 'arquivos')),
-      ev.total_bytes == null ? null : h('span', {}, formatBytes(Number(ev.total_bytes)))),
-    h('div', { class: 'event-row-exp' }, h('span', {}, 'Até ' + formatDate(ev.expires_at, { day: '2-digit', month: 'short', year: 'numeric' })), statusPill(ev)))));
+      ev.file_count == null ? null : h('span', {}, ev.purged_at ? 'Sem arquivos' : plural(Number(ev.file_count), 'arquivo', 'arquivos')),
+      ev.total_bytes == null || ev.purged_at ? null : h('span', {}, formatBytes(Number(ev.total_bytes)))),
+    h('div', { class: 'event-row-exp' }, h('span', {}, rowDate(ev)), statusPill(ev)))));
   announce(plural(filtered.length, 'entrega encontrada', 'entregas encontradas'));
 }
 
@@ -413,7 +445,7 @@ async function submitEvent(e) {
       if (state.editing.title !== body.title) supported.title = body.title;
       if (toDateInput(state.editing.expires_at) !== data.expires_at) {
         if (parseDate(expires) < parseDate(state.editing.expires_at) &&
-            !await confirmAction({ title: 'Reduzir a validade?', text: 'O acesso terminará mais cedo. Se a data já passou, ele será encerrado imediatamente.', ok: 'Reduzir validade' })) return;
+            !await confirmAction({ title: 'Reduzir a validade?', text: 'O acesso terminará mais cedo e a exclusão definitiva dos arquivos também será antecipada.', ok: 'Reduzir validade' })) return;
         supported.expires_at = expires;
       }
       saved = Object.keys(supported).length ? { ...state.editing, ...await api.patch('/admin/events/' + encodeURIComponent(state.editing.id), supported) } : state.editing;
@@ -463,7 +495,7 @@ async function setEventExpiry(ev, dateInput) {
   const expires_at = endOfDayIso(dateInput);
   if (!expires_at) return toast('Escolha uma data válida.', 'error');
   if (parseDate(expires_at) < parseDate(ev.expires_at)) {
-    const ok = await confirmAction({ title: 'Reduzir a validade?', text: `O acesso do cliente terminará em ${formatDate(expires_at)}. Se a data já passou, ele perde o acesso imediatamente.`, ok: 'Reduzir validade' });
+    const ok = await confirmAction({ title: 'Reduzir a validade?', text: `O acesso do cliente terminará em ${formatDate(expires_at)} e os arquivos serão excluídos definitivamente ${RETENTION_DAYS} dias depois.`, ok: 'Reduzir validade' });
     if (!ok) return;
   }
   try {
@@ -477,16 +509,16 @@ async function setEventExpiry(ev, dateInput) {
 async function deleteEvent(ev) {
   const ok = await confirmAction({
     title: 'Excluir esta entrega?',
-    text: `Todos os filmes de "${ev.client_name || ev.title}" serão apagados do armazenamento e todos os links deixarão de funcionar. Esta ação não pode ser desfeita.`,
+    text: `Todos os filmes de "${ev.client_name || ev.title}" serão apagados do armazenamento e todos os links deixarão de funcionar. A exclusão manual começa imediatamente, sem os ${RETENTION_DAYS} dias de retenção, e não pode ser desfeita.`,
     ok: 'Excluir definitivamente', typed: 'EXCLUIR'
   });
   if (!ok) return;
   try {
     await api.del('/admin/events/' + encodeURIComponent(ev.id));
-    state.events = state.events.filter(item => item.id !== ev.id);
+    upsertEvent({ ...ev, status: 'purging', deleting: true, purge_reason: 'manual' });
     for (const item of uploads.get(String(ev.id)) || []) item.upload?.cancel();
     uploads.delete(String(ev.id));
-    toast('Entrega excluída.', 'success');
+    toast('Exclusão iniciada. A confirmação aparece no filtro “Exclusões”.', 'success');
     refreshStorage();
     location.hash = '#/entregas';
   } catch (error) { toast(errorText(error), 'error'); }
@@ -506,6 +538,7 @@ async function showEvent(id) {
   }
   activate('event', { kicker: eventStatus(ev).label, title: ev.client_name || ev.title, nav: 'events' });
 
+  const closed = isClosed(ev), retained = eventStatus(ev).key === 'expired';
   const filesBox = h('div', { class: 'files-box' });
   const linksBox = h('div', { class: 'links-box' });
   const activityBox = h('div');
@@ -514,15 +547,16 @@ async function showEvent(id) {
     eventSummary(ev),
     h('div', { class: 'detail-grid' },
       h('div', { class: 'detail-main' },
-        panel('Filmes e arquivos', 'files-h', filesBox, uploadZone(ev)),
-        panel('Links privados', 'links-h', linksBox, null, h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => openLinkDialog(ev) }, icon('link'), 'Criar link'))),
+        closed ? retentionPanel(ev) : panel('Filmes e arquivos', 'files-h', filesBox, retained ? h('p', { class: 'panel-note' }, 'Arquivos guardados em retenção. Reative a entrega para enviar novos filmes.') : uploadZone(ev)),
+        closed ? null : panel('Links privados', 'links-h', linksBox, null, retained ? null : h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => openLinkDialog(ev) }, icon('link'), 'Criar link'))),
       h('div', { class: 'detail-side' },
-        expiryPanel(ev),
+        closed ? null : retained ? retentionPanel(ev) : expiryPanel(ev),
         panel('Atividade', 'act-h', activityBox),
-        dangerPanel(ev))));
+        closed ? null : dangerPanel(ev))));
 
-  renderLinks(ev, linksBox);
   renderActivity(activityBox, ev.id, 8);
+  if (closed) return;
+  renderLinks(ev, linksBox);
   await loadFiles(ev, filesBox);
 }
 
@@ -542,15 +576,67 @@ function eventSummary(ev) {
     h('dl', { class: 'summary-list' }, items.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
     h('div', { class: 'summary-actions' },
       statusPill(ev),
-      h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => openEventDialog(ev) }, 'Editar dados')));
+      isClosed(ev) || eventStatus(ev).key === 'expired' ? null : h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => openEventDialog(ev) }, 'Editar dados')));
+}
+
+/** Linha do tempo do prazo: disponibilização, vencimento e exclusão, sempre no horário de Brasília. */
+function expiryFacts(ev) {
+  const status = eventStatus(ev);
+  const left = status.key === 'expired' ? daysUntil(purgeAt(ev)) : status.key === 'purged' ? null : daysUntil(ev.expires_at);
+  const manual = ev.purge_reason === 'manual';
+  return h('dl', { class: 'expiry-facts' }, [
+    ['Situação', status.label],
+    ['Disponibilizada em', ev.created_at ? formatDateTime(ev.created_at) : null],
+    ['Vencimento do acesso', formatDateTime(ev.expires_at)],
+    [ev.purged_at ? 'Arquivos excluídos em' : 'Exclusão definitiva prevista', ev.purged_at ? formatDateTime(ev.purged_at) : manual || isClosed(ev) ? 'Em andamento' : formatDateTime(purgeAt(ev))],
+    [status.key === 'expired' ? 'Dias para a exclusão' : 'Dias de acesso', left > 0 && !isClosed(ev) ? plural(left, 'dia restante', 'dias restantes') : null],
+    ['Espaço utilizado', ev.purged_at ? `Nenhum (${formatBytes(ev.purged_bytes || 0)} liberados)` : ev.total_bytes == null ? null : formatBytes(Number(ev.total_bytes))]
+  ].filter(([, value]) => value).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
+}
+
+async function reactivateEvent(ev, expires_at) {
+  if (!expires_at || parseDate(expires_at) < Date.now()) return toast('Escolha uma data futura.', 'error');
+  const ok = await confirmAction({ title: 'Reativar esta entrega?', text: `Os arquivos voltam a ficar disponíveis até ${formatDate(expires_at)}. Links já vencidos não voltam: em seguida, crie um novo para o cliente.`, ok: 'Reativar entrega' });
+  if (!ok) return;
+  try {
+    const saved = await api.patch('/admin/events/' + encodeURIComponent(ev.id), { expires_at });
+    const fresh = { ...ev, ...saved, expires_at: saved?.expires_at || expires_at, status: 'available', purge_at: null };
+    upsertEvent(fresh);
+    toast('Entrega reativada. Crie um novo link para o cliente.', 'success');
+    await showEvent(ev.id);
+    openLinkDialog(findEvent(ev.id) || fresh);
+  } catch (error) {
+    // Outra pessoa alterou, ou a exclusão começou no mesmo instante: recarrega a situação real.
+    toast([404, 409].includes(error.status) ? 'Não foi possível reativar: a situação da entrega mudou. Confira os dados atualizados.' : errorText(error), 'error');
+    state.eventsLoaded = false;
+    route();
+  }
+}
+
+function retentionPanel(ev) {
+  const status = eventStatus(ev);
+  if (status.key === 'expired') {
+    const input = h('input', { class: 'input', type: 'date', min: toDateInput(new Date().toISOString()), 'aria-label': 'Reativar até a data' });
+    return panel('Entrega em retenção', 'exp-panel-h', h('div', { class: 'expiry' },
+      expiryFacts(ev),
+      h('p', { class: 'notice notice-warn' }, icon('alert'), h('span', {}, `O cliente não tem mais acesso. Em ${formatDateTime(purgeAt(ev))}, os arquivos serão excluídos permanentemente e não poderão ser recuperados.`)),
+      h('p', { class: 'expiry-label', id: 'react-h' }, 'Reativar por'),
+      h('div', { class: 'chips', role: 'group', 'aria-labelledby': 'react-h' }, [7, 30, 60, 90].map(d => h('button', { class: 'chip', type: 'button', onclick: () => reactivateEvent(ev, addDaysIso(null, d)) }, `${d} dias`))),
+      h('div', { class: 'inline-form' }, input, h('button', { class: 'btn btn-gold btn-small', type: 'button', onclick: () => reactivateEvent(ev, endOfDayIso(input.value)) }, 'Reativar até a data'))));
+  }
+  const text = {
+    purging: 'A exclusão dos arquivos começou e não pode ser interrompida. Ela só é dada como concluída depois que o armazenamento confirma que não sobrou nenhum arquivo.',
+    failed: `A exclusão ainda não terminou${ev.purge_attempts ? ` (${plural(ev.purge_attempts, 'tentativa', 'tentativas')})` : ''}. ${ev.purge_next_at ? `Próxima tentativa automática a partir de ${formatDateTime(ev.purge_next_at)}.` : 'Uma nova tentativa será feita automaticamente.'} O cliente continua sem acesso.`,
+    purged: `${plural(ev.purged_files || 0, 'arquivo foi excluído', 'arquivos foram excluídos')} permanentemente do armazenamento e a remoção foi confirmada. Não é possível recuperar. Este registro fica apenas para controle.`
+  }[status.key];
+  return panel(status.label, 'exp-panel-h', h('div', { class: 'expiry' }, expiryFacts(ev), h('p', { class: 'panel-note' }, text)));
 }
 
 function expiryPanel(ev) {
-  const days = daysUntil(ev.expires_at);
   const input = h('input', { class: 'input', type: 'date', value: toDateInput(ev.expires_at), 'aria-label': 'Nova data de validade' });
   return panel('Validade do acesso', 'exp-panel-h', h('div', { class: 'expiry' },
-    h('p', { class: 'expiry-date' }, formatDate(ev.expires_at)),
-    h('p', { class: 'panel-note' }, days === null ? '' : days > 0 ? `${plural(days, 'dia restante', 'dias restantes')}. Depois disso, os links param de funcionar e os arquivos são apagados.` : 'Acesso encerrado. Os arquivos serão apagados pela rotina automática.'),
+    expiryFacts(ev),
+    h('p', { class: 'panel-note' }, IRREVERSIBLE),
     h('div', { class: 'chips' }, [30, 60, 90].map(d => h('button', { class: 'chip', type: 'button', onclick: () => extendEvent(ev, d) }, `+${d} dias`))),
     h('div', { class: 'inline-form' }, input, h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => setEventExpiry(ev, input.value) }, 'Definir data'))));
 }
@@ -558,7 +644,7 @@ function expiryPanel(ev) {
 function dangerPanel(ev) {
   return h('section', { class: 'panel panel-danger', 'aria-labelledby': 'danger-h' },
     h('div', { class: 'panel-head' }, h('h2', { id: 'danger-h' }, 'Zona de exclusão')),
-    h('p', { class: 'panel-note' }, 'Apaga todos os arquivos desta entrega e encerra todos os links imediatamente.'),
+    h('p', { class: 'panel-note' }, 'Apaga todos os arquivos desta entrega e encerra todos os links imediatamente, sem período de retenção.'),
     h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: () => deleteEvent(ev) }, icon('trash'), 'Excluir entrega'));
 }
 
@@ -585,7 +671,7 @@ function groupFilms(files) {
 
 function renderFiles(ev, box) {
   const files = (state.files.get(String(ev.id)) || []).filter(f => f.status !== 'deleted');
-  if (!files.length) return setChildren(box, h('div', { class: 'empty empty-compact' }, icon('film', 'icon icon-lg'), h('p', {}, 'Nenhum arquivo enviado. Arraste os filmes para a área abaixo.')));
+  if (!files.length) return setChildren(box, h('div', { class: 'empty empty-compact' }, icon('film', 'icon icon-lg'), h('p', {}, eventStatus(ev).key === 'expired' ? 'Nenhum arquivo guardado nesta entrega.' : 'Nenhum arquivo enviado. Arraste os filmes para a área abaixo.')));
   const films = groupFilms(files);
   setChildren(box, h('ul', { class: 'film-list' }, films.map(film => {
     const hasWeb = film.files.some(f => f.kind === 'web' && f.status !== 'failed');
@@ -856,7 +942,7 @@ async function renderLinks(ev, box) {
     (Number(ev.active_links) ? plural(Number(ev.active_links), 'link ativo', 'links ativos') + ' nesta entrega. ' : '') +
     'Abaixo aparecem os links criados nesta sessão do painel.');
   if (!links.length) {
-    return setChildren(box, note, h('div', { class: 'empty empty-compact' }, icon('link', 'icon icon-lg'), h('p', {}, 'Crie um link privado para enviar ao cliente. Recomendamos exigir PIN.')));
+    return setChildren(box, note, h('div', { class: 'empty empty-compact' }, icon('link', 'icon icon-lg'), h('p', {}, eventStatus(ev).key === 'expired' ? 'Nenhum link. Reative a entrega para criar um novo.' : 'Crie um link privado para enviar ao cliente. Recomendamos exigir PIN.')));
   }
   setChildren(box, note, h('ul', { class: 'link-list' }, links.map(link => {
     const revoked = !!link.revoked_at;
@@ -957,12 +1043,20 @@ async function revokeLink(ev, link, box) {
 /* ---------- Atividade ---------- */
 
 const ACTIVITY = {
-  event_created: 'Entrega criada', event_updated: 'Entrega atualizada', deletion_scheduled: 'Exclusão agendada', upload_completed: 'Arquivo enviado', link_created: 'Link criado', link_revoked: 'Link revogado', exchange: 'Link aberto', pin_verified: 'PIN confirmado', archive_requested: 'ZIP solicitado', play: 'Reprodução solicitada', download: 'Download solicitado',
+  event_created: 'Entrega criada', event_updated: 'Entrega atualizada', event_reactivated: 'Entrega reativada', deletion_scheduled: 'Exclusão manual solicitada', purge_started: 'Fim da retenção: exclusão iniciada', purge_failed: 'Falha na exclusão: nova tentativa agendada', files_purged: 'Arquivos excluídos definitivamente', orphans_removed: 'Arquivos sem registro removidos', upload_completed: 'Arquivo enviado', link_created: 'Link criado', link_revoked: 'Link revogado', exchange: 'Link aberto', pin_verified: 'PIN confirmado', archive_requested: 'ZIP solicitado', play: 'Reprodução solicitada', download: 'Download solicitado',
   'event.created': 'Entrega criada', 'event.updated': 'Entrega atualizada', 'event.extended': 'Validade prorrogada', 'event.deleted': 'Entrega excluída', 'event.expired': 'Entrega expirada',
   'file.uploaded': 'Arquivo enviado', 'file.deleted': 'Arquivo excluído', 'link.created': 'Link criado', 'link.revoked': 'Link revogado',
   'access.granted': 'Cliente entrou na sala', 'access.denied': 'Acesso negado', 'pin.failed': 'PIN incorreto', 'pin.locked': 'PIN bloqueado',
   'file.played': 'Filme assistido', 'file.downloaded': 'Original baixado', 'archive.downloaded': 'ZIP baixado'
 };
+
+function activityDetail({ type, details }) {
+  if (!details) return '';
+  if (type === 'files_purged') return `${plural(details.files, 'arquivo', 'arquivos')}, ${formatBytes(details.bytes)} · remoção confirmada`;
+  if (type === 'purge_failed') return `Tentativa ${details.attempt}`;
+  if (type === 'orphans_removed') return plural(details.objects, 'arquivo', 'arquivos');
+  return '';
+}
 
 async function renderActivity(box, eventId = null, limit = 100) {
   if (!FEATURES.activityLog) {
@@ -978,7 +1072,7 @@ async function renderActivity(box, eventId = null, limit = 100) {
     setChildren(box, h('ol', { class: 'timeline' }, items.map(item => h('li', { dataset: { type: String(item.type || '').split('.')[0] } },
       h('time', { datetime: item.at || item.created_at }, formatDateTime(item.at || item.created_at)),
       h('strong', {}, ACTIVITY[item.type] || item.type),
-      h('span', {}, [item.event_label || (!eventId && findEvent(item.event_id)?.client_name), item.detail, item.actor].filter(Boolean).join(' · '))))));
+      h('span', {}, [item.event_label || (!eventId && findEvent(item.event_id)?.client_name), item.detail || activityDetail(item), item.actor].filter(Boolean).join(' · '))))));
   } catch (error) { failure(box, error, () => renderActivity(box, eventId, limit)); }
 }
 
@@ -1045,7 +1139,7 @@ async function init() {
   if (embedded) document.body.classList.add('dl-embed');
   bindStatic();
   if (demo) {
-    const mock = await import('../demo/mock-api.js?v=20261217-homologado');
+    const mock = await import('../demo/mock-api.js?v=20261222-retencao');
     $('#demo-banner').hidden = false;
     auth = createDemoAuth();
     const transport = mock.createDemoAdminTransport(demo);

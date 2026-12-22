@@ -117,3 +117,71 @@ O corte repetido em 2,05 s de CPU indica Workers no plano gratuito. O plano não
 - GitHub Actions aprovado no commit `ca5886c`: inclui 33 testes de navegador, 15 de Node, banco e transferências locais.
 - Login Google + TOTP real dos dois proprietários confirmado pelas sessões registradas em produção.
 - Produção: nenhum envio em andamento; Worker sem erros de 18 a 22/12; bucket sem acesso público.
+
+## 22/12/2026 — retenção de 30 dias (branch `feat/retencao-30-dias-20261222`)
+
+Só dados sintéticos. Nada foi alterado em produção.
+
+### Local, com o código real do Worker (Postgres 16 e R2 simulado com falhas)
+
+`delivery/tests/retention.mjs`, **24/24**, três rodadas seguidas:
+
+| Cenário pedido | Resultado |
+| --- | --- |
+| 1. Dentro do prazo | intacta |
+| 2. Recém-expirada | em retenção, exclusão prevista para exatamente 30 dias depois |
+| 3. 29 dias, e 29 d 23 h 59 min | nada excluído |
+| 4. 30 dias completos | excluída e auditada |
+| 5. Reativação na retenção | acesso volta e a contagem reinicia |
+| 6. Acesso após o vencimento | sala, sessão, download, reprodução, ZIP e link recusados |
+| 7. Exclusão de todos os objetos | registrados, sem registro, fora da pasta e envios incompletos |
+| 8. Falha parcial | não conclui, registra o erro e mostra a falha |
+| 9. Nova tentativa automática | respeita a espera e termina o que faltou |
+| 10. Execuções simultâneas | oito ao mesmo tempo, cada entrega concluída uma única vez |
+| 11. Reativação junto com a exclusão | 40 corridas por rodada, sempre um só vencedor; reativação venceu de 9 a 11 |
+| 12. Arquivos de outra entrega | preservados |
+| 13. Coleção grande | 25.000 objetos em 25 lotes |
+| 14. Órfãos | nenhum; varredura remove só o antigo, sem registro e de entrega conhecida |
+| 15. Entregas existentes | encerradas antes são finalizadas; exclusão manual segue imediata |
+
+Também: R2 que confirma sem apagar, listagem fora do ar, banco fora do ar no meio e conclusão repetida. Com o Worker **antigo** e o banco novo, nada é excluído antes dos 30 dias.
+
+- Banco: `supabase/tests/delivery-db.sh`, 38 verificações, incluindo reversão que mantém os 30 dias e restauração de cópia do formato antigo.
+- Navegador: 41/41, com seis testes novos de retenção. Node: 14/14.
+
+### Homologação real (Supabase, Worker, cron e R2)
+
+Funções do banco e módulo do Worker com hash idêntico ao testado. Oito entregas com datas simuladas e 36 objetos de 5 bytes. No cron de 04:27 UTC, um invólucro temporário rodou duas execuções ao mesmo tempo, abriu um envio incompleto de 5 MB, provocou uma falha e tentou reativar duas entregas durante a exclusão:
+
+| Entrega | Resultado no R2 e no banco |
+| --- | --- |
+| No prazo | 3 arquivos preservados; um deles estava na pasta de uma entrega excluída |
+| Recém-expirada e 29,9 dias | 6 arquivos preservados, em retenção |
+| 30 dias | 5 objetos removidos (2 sem registro) e o envio incompleto cancelado |
+| Paginação forçada de 4 em 4 | 11 objetos removidos |
+| Falha provocada | 1 objeto removido, 2 restantes, situação "Falha na exclusão", nova tentativa agendada |
+| Corrida 1 / corrida 2 | reativação venceu e os arquivos ficaram / exclusão venceu e a reativação foi recusada |
+| Objeto sem registro | o antigo foi removido e o recente ficou |
+
+Sessão já aberta na sala privada: 200 antes do vencimento; 401 em sala, sessão, ZIP e download logo depois; 200 ao reativar.
+
+A exclusão que havia falhado foi concluída às 04:42 UTC pelo Worker final, na segunda tentativa, sem ação manual sobre os arquivos (os 50 minutos de espera foram adiantados no banco para não aguardar o próximo ciclo). Depois disso, cron devolvido ao minuto 27, invólucro removido e bucket de homologação esvaziado. As linhas sintéticas do banco de homologação foram apagadas às 05:00 UTC: tudo zerado.
+
+Não testado com pessoa: telas novas do painel com login real de proprietário (AAL2), que dependem da publicação.
+
+### Produção — 22/12/2026, a partir de 05:00 UTC
+
+Uma entrega sintética isolada, no painel real com login Google e autenticador (AAL2):
+
+| Etapa | Resultado |
+| --- | --- |
+| Banco | 10 funções com hash idêntico ao testado; 4 entregas, 1 vídeo, 10 links e 56 registros preservados; nenhuma entrega real na fila de exclusão |
+| Worker | hash do módulo conferido; configuração idêntica à versão anterior |
+| Criar entrega com prazo de 15 dias e enviar vídeo web (95 KB) e original (12,6 MB) | concluído |
+| Link com PIN: errado / certo | recusado / sala aberta |
+| Reprodução, download dos dois arquivos | vídeo tocou; SHA-256 idêntico |
+| `Range` válido, fora do arquivo, arquivo de outra entrega, caminho manipulado | 206, 416, 404, 400 |
+| Vencimento com a sala aberta | 401 em sala, sessão, ZIP, reprodução e download |
+| Reativar pelo painel | acesso volta |
+| Revogar | 401 imediato, link inutilizado |
+| 29 dias e 21 horas (transação desfeita) | não entra na exclusão; tentativa forçada recusada pelo banco |

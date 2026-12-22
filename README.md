@@ -1,6 +1,31 @@
 # Stoski Films
 
-Site oficial de Henrique Stoski (Stoski Films), desenvolvido pela InfoTech.io.
+Site oficial e entregas privadas de vídeo de Henrique Stoski (Stoski Films), desenvolvidos pela InfoTech.io. Versão atual: **1.0.0** (`CHANGELOG.md`).
+
+## Arquitetura
+
+| Parte | Onde | Função |
+| --- | --- | --- |
+| Site e painel | GitHub Pages, publicado a cada push na `main` | páginas públicas, `/admin.html` e a sala privada em `/delivery/` |
+| API de entregas | Cloudflare Worker `stoski-films-delivery`, rota `/api/delivery/v1/*`, cron no minuto 17 | links, PIN, sessões, envio, reprodução, download e exclusão automática |
+| Vídeos | Cloudflare R2, bucket privado `stoski-films-privado` | só acessível pelo Worker ou por URL assinada de envio |
+| Banco e login | Supabase InfoTech Identity, compartilhado com outros sistemas | Google + autenticador, conteúdo do site e registros das entregas |
+
+O código do Worker fica fora deste repositório, que é público. DNS e HTTPS são da Cloudflare.
+
+## Documentos
+
+- `docs/MANUAL-HENRIQUE.md`: uso no dia a dia
+- `docs/RETENCAO.md`: prazo, 30 dias de retenção, exclusão definitiva e reversão
+- `delivery/WORKER-DEPLOYMENT.md`: publicação do Worker
+- `docs/BACKUP-STOSKI.md`: cópia e recuperação do banco
+- `RELEASE_CHECKLIST.md`, `TEST_RESULTS.md`, `CHANGELOG.md`: liberação, testes e versões
+
+## Manutenção
+
+- Semanal: cópia do banco. Mensal: conferir a consulta de vigilância de `docs/RETENCAO.md`, os erros do Worker na Cloudflare e o uso do R2.
+- Alteração no site: branch, PR com verificação verde e merge. Ao mudar um arquivo de `delivery/`, trocar o `?v=` de quem o carrega.
+- Alteração no banco ou no Worker: homologação primeiro, depois banco → Worker → site.
 
 ## Produção atual
 

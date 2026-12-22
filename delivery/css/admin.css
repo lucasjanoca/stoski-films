@@ -278,3 +278,22 @@
 .expiry-shortcuts .chip.is-selected:hover{background:transparent}
 @keyframes chipWave{to{transform:translateX(-50%) rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.expiry-shortcuts .chip::after{animation:none;transition:none}}
+
+/* Retenção e exclusão definitiva */
+.pill[data-tone="failed"]{color:#f0a196;border-color:rgba(224,122,107,.6);background:rgba(224,122,107,.08)}
+.pill[data-tone="purging"]{color:var(--warn);border-color:rgba(224,178,92,.4)}
+.pill[data-tone="purged"]{color:var(--muted)}
+.pill{white-space:normal;text-align:left}
+.pill:before{flex:none}
+.expiry-facts{margin:0;display:grid}
+.expiry-facts>div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.expiry-facts>div:last-child{border-bottom:0}
+.expiry-facts dt{font-size:13px;color:var(--muted)}
+.expiry-facts dd{margin:0;font-size:13.5px;text-align:right;font-variant-numeric:tabular-nums}
+.expiry .inline-form{flex-wrap:wrap}
+.expiry .inline-form .input{flex:1 1 140px}
+.expiry .inline-form .btn{flex:1 0 auto}
+#view-overview>.notice{margin-bottom:16px}
+#view-overview>.panel+.panel{margin-top:16px}
+@media (max-width:900px){.event-row-exp{display:flex;flex-wrap:wrap;gap:8px 12px}}
+@media (max-width:640px){.segmented{display:flex;flex-wrap:wrap;overflow:visible;border-radius:20px}}
