@@ -39,6 +39,7 @@ $recusou = $false; try { & "$kit\Instalar-Backup.ps1" -Destino $destino } catch 
 Ok 'senha do banco errada: nao agenda e explica' ($recusou -and -not (Get-ScheduledTask 'Backup Stoski Films' -ErrorAction SilentlyContinue))
 $global:senhaDigitada = 'Senha-De-Teste-1'
 & "$kit\Instalar-Backup.ps1" -Destino $destino
+Remove-Item function:\Write-Host
 $f = @(Get-ChildItem $destino -Filter 'stoski-*.7z')
 Ok 'instalador fez o primeiro backup' ($f.Count -eq 1 -and (Get-Content "$destino\ULTIMO-RESULTADO.txt") -match '^SUCESSO')
 Ok 'senhas nao ficam legiveis na configuracao' (-not (Select-String -Path "$kit\config.clixml" -SimpleMatch $global:senhaDigitada, $global:mostrada))
