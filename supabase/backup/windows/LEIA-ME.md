@@ -4,6 +4,8 @@ Copia o banco da Stoski (sem os outros sistemas), funções, código público, W
 
 **Não copia os vídeos.** Uma cópia permanente contrariaria a exclusão definitiva após os 30 dias. O Henrique guarda os originais.
 
+**Também não copia as imagens enviadas pelo painel** para o portfólio (`stoski-media`, no Supabase Storage). Guarde os arquivos originais em uma pasta.
+
 ## Instalar (uma vez, cerca de 10 minutos)
 
 1. Extraia a pasta em um lugar fixo, por exemplo `Documentos\Backup-Stoski`.

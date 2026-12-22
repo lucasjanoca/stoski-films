@@ -264,3 +264,19 @@ O seletor nativo de "Salvar como" do ZIP foi substituído por gravação em mem�
 | Release v1.0.1 | título e notas preenchidos; tag em `f17c7e8` |
 | Entregas fictícias | as três com exclusão concluída às 11:17 e 12:17; cota em 26.857.880 bytes |
 | Links ativos | nenhum; "Aniversário" preservada e revogada |
+
+## Compatibilidade adicional, 22/12/2026
+
+Páginas reais da versão 1.0.1, API e armazenamento simulados localmente, vídeos fictícios. Sem acesso à produção.
+
+| Navegador | Casos |
+| --- | --- |
+| Google Chrome 159 (Linux) | 15/15: nove telas de 320 a 1920 px em retrato e paisagem, axe, teclado e ZIP gravado em disco |
+| Firefox 162 (Linux) | 21/21: cinco telas, axe, teclado, PIN, vídeo H.264, download com SHA-256, revogação, vencimento e envio |
+| WebKitGTK 2.52.6 | 20/20: os mesmos casos, sem conferir o arquivo baixado; é da família do Safari, **não é o Safari** |
+
+ZIP no Chrome: SHA-256 idênticos após queda, rede desligada e sessão encerrada; com o disco cheio, mostra o aviso e deixa 0 byte; cancelado, não grava nada. Envio em Firefox e WebKit: 12 partes, retomada só das 8 que faltavam, três simultâneos, sessão expirada, cota cheia e cancelamento.
+
+Avisos sem correção nesta versão: rótulos acessíveis que diferem do texto visível (regra `label-content-name-mismatch` do axe 4.14, gravidade baixa); no Firefox, filme curto já carregado pode tocar da memória após a revogação enquanto a página seguir aberta.
+
+Não testado: Safari real, celular físico, janela "Salvar como" do sistema.
