@@ -444,6 +444,7 @@ export const UPLOAD_ERRORS = {
   http_error: 'O armazenamento recusou a parte enviada.',
   url_expired: 'O endereço de envio expirou. Retome para gerar um novo.',
   storage_quota_exceeded: 'Cota de armazenamento atingida.',
+  conflict: 'Este filme já tem um arquivo deste tipo. Cancele e envie como "Novo filme".',
   payload_too_large: 'Arquivo acima do limite permitido.',
   unauthorized: 'Sua sessão expirou. Entre novamente e retome o envio.',
   forbidden: 'Sua conta não tem permissão para enviar arquivos.'

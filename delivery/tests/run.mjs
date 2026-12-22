@@ -692,6 +692,28 @@ async function adminTests() {
     await close(page);
   });
 
+  await test('segundo original no mesmo filme é barrado antes do envio, com orientação', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    await adminApi(page, db, { 'POST /admin/uploads/init': () => fail(409, 'CONFLICT') });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.waitForSelector('.film-list');
+    await page.setInputFiles('#file-input-ev1', file('Corte-2.mp4', 1));
+    await page.selectOption('.upload select[id$="-film"]', 'film1');
+    assert((await page.textContent('.upload .msg-error')).includes('já tem um original'), 'explica o motivo');
+    assert(await page.isDisabled('.upload .upload-actions .btn-gold'), 'não envia');
+    await page.selectOption('.upload select[id$="-kind"]', 'web');
+    assert(await page.isEnabled('.upload .upload-actions .btn-gold'), 'versão web do mesmo filme continua permitida');
+    await page.selectOption('.upload select[id$="-film"]', '');
+    await page.selectOption('.upload select[id$="-kind"]', 'original');
+    assert(await page.isEnabled('.upload .upload-actions .btn-gold'), 'novo filme permitido');
+    // Corrida com outra aba: a recusa do servidor também orienta
+    await page.click('.upload .upload-actions .btn-gold');
+    await page.waitForSelector('.upload[data-state=error]');
+    assert((await page.textContent('.upload .msg-error')).includes('já tem um arquivo deste tipo'), 'mensagem da recusa');
+    await close(page);
+  });
+
   await test('upload: pausar e retomar sem reenviar partes concluídas', async () => {
     const page = await adminPage();
     const db = adminDb();
@@ -981,6 +1003,29 @@ async function adminTests() {
     await page.click('#confirm-ok');
     await page.waitForSelector('.link-row[data-status="expired"]');
     assert(db.calls.some(c => c.key === 'POST /admin/links/lk1/revoke'), 'revoke chamado');
+    await close(page);
+  });
+
+  await test('exclusão lenta não tira a pessoa da entrega que ela abriu depois', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    await adminApi(page, db);
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    await page.route('**/admin/events/ev2', async route => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      await hold; return route.fallback();
+    });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev2');
+    await page.waitForSelector('.panel-danger');
+    await page.click('.panel-danger button');
+    await page.fill('#confirm-input', 'EXCLUIR');
+    await page.click('#confirm-ok');
+    await page.evaluate(() => { location.hash = '#/entregas/ev1'; });
+    await page.waitForSelector('#file-input-ev1', { state: 'attached' });
+    release();
+    await page.waitForSelector('#toasts > *');
+    eq(await page.evaluate(() => location.hash), '#/entregas/ev1', 'permanece na entrega aberta');
     await close(page);
   });
 
