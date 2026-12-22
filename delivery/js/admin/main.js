@@ -6,7 +6,7 @@ import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core
 import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js?v=20261217-homologado';
 import { createAdminAuth, createDemoAuth } from './auth.js?v=20261221-retomada';
 import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261221-retomada';
-import { MultipartUpload, pendingStore, discardUpload, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-ready';
+import { MultipartUpload, pendingStore, discardUpload, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261222-tipo';
 import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261221-retomada';
 
 let api;
@@ -826,6 +826,13 @@ function validateItem(ev, item) {
   item.errors = result.errors;
   item.warnings = result.warnings;
   if (!item.title.trim()) item.errors.push('Informe o nome do filme.');
+  // O banco guarda um original e uma versão web por filme; um segundo do mesmo tipo é recusado.
+  const film = item.filmKey && filmOptions(ev).find(f => f.key === item.filmKey);
+  if (film?.files.some(f => f.kind === item.kind)) {
+    item.errors.push(item.kind === 'web'
+      ? 'Este filme já tem uma versão web. Exclua a atual para substituir ou escolha "Novo filme".'
+      : 'Este filme já tem um original. Para enviar outro, escolha "Novo filme" e dê um nome diferente.');
+  }
   return item.errors.length === 0;
 }
 

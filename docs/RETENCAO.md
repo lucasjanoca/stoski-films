@@ -28,18 +28,48 @@ A rotina do Worker roda no minuto 17 de cada hora; portanto a exclusão começa 
 
 Hoje não existem miniaturas, capas ou fotografias no R2, os ZIPs são gerados durante o download sem ser gravados e as respostas usam `private, no-store`, então não há cache para limpar. Se um dia forem gravados derivados na pasta da entrega, a exclusão já os inclui.
 
-O que permanece: título, datas, nome e e-mail do cliente, totais excluídos e auditoria (90 dias). Nome e e-mail só serão apagados quando `metadata_grace_days` for definido, com autorização do Lucas.
+O que permanece: título, datas, nome e e-mail do cliente, totais excluídos e auditoria (90 dias). Nome e e-mail só serão apagados quando `metadata_grace_days` for definido, com autorização do Lucas (hoje está vazio).
 
-## Proposta para dados pessoais (aguarda decisão do Lucas e do Henrique)
+## Dados pessoais: situação atual e proposta (aguarda aprovação do Lucas)
 
-| Dado | Hoje | Proposta |
+Nada desta proposta está em vigor. A coluna "Hoje" foi conferida no banco e no Worker de produção em 22/12/2026.
+
+| Dado | Finalidade | Hoje | Quem apaga | Proposta e motivo |
+| --- | --- | --- | --- | --- |
+| Vídeos | entregar o trabalho | validade escolhida pelo Henrique + 30 dias corridos | automático, na rotina de hora em hora | manter; 30 dias permitem corrigir um vencimento esquecido |
+| Envio incompleto | concluir o envio | 72 horas; partes órfãs, 7 dias no R2 | automático | manter |
+| Nome e e-mail do cliente, título e datas | identificar a entrega e atender o cliente | **sem prazo** | ninguém | apagar 90 dias após a exclusão definitiva; cobre dúvidas e reclamações recentes |
+| Links e PIN (só o código embaralhado) | controlar o acesso | 30 dias após o vencimento do link, ou na exclusão da entrega | automático | manter |
+| Sessão do cliente | manter a sala aberta | até vencer | automático | manter |
+| Registro de atividade (ação, data e entrega, sem IP) | segurança e suporte | 90 dias | automático | **180 dias**, se a orientação jurídica confirmar a guarda de 6 meses; caso contrário, manter 90 |
+| IP | limitar tentativas | só um código embaralhado, por cerca de 1 hora | automático | manter, salvo orientação jurídica (abaixo) |
+| Contas do painel (nome, e-mail) | autorizar administradores | enquanto ativas | administrador | revisar a cada 6 meses e ao fim do contrato |
+| Histórico de versões do site | desfazer edições | sem prazo | ninguém | manter; não deve conter dados de clientes |
+
+Depois da exclusão dos vídeos continuam guardados: nome e e-mail do cliente, título, datas, quantidade e tamanho excluídos, e o registro de atividade até completar 90 dias.
+
+O e-mail do cliente é opcional: só preencher se for usado. Notas fiscais e contratos ficam fora deste sistema, com prazo próprio.
+
+**Pedido de exclusão feito por um cliente:** o Henrique recebe e confere se há motivo legal para guardar algo; "Excluir entrega" apaga os vídeos em até uma hora; nome e e-mail são apagados pela InfoTech, a pedido dele. O painel não tem botão para essa parte.
+
+### Quem responde pelo quê
+
+| | Henrique | InfoTech |
 | --- | --- | --- |
-| Nome e e-mail do cliente, título e datas | sem prazo automático | apagar 90 dias após a exclusão definitiva; cobre dúvidas do cliente e reclamações recentes |
-| Links e sessões | saem na exclusão definitiva | manter |
-| Auditoria | 90 dias | manter; na limpeza, perde o vínculo com a entrega |
-| Contas de administrador | enquanto autorizadas | revisar a cada seis meses |
+| Papel provável (LGPD, art. 5º) | controlador dos dados dos clientes dele: decide o que coletar, por quê e até quando | operadora desses dados; controladora dos que usa para os próprios fins, como contas e segurança |
+| Tarefas | informar os clientes, ter base legal e autorização de imagem, definir a validade, responder aos titulares, guardar os originais | seguir as instruções dele, proteger o sistema, executar os prazos, avisar sobre incidentes, manter registro do que trata |
 
-Se houver nota fiscal ou contrato, esses documentos ficam fora deste sistema, no prazo legal deles. O e-mail do cliente é opcional: só preencher se for usado. A rotina já existe e está testada; ligar é definir `metadata_grace_days = 90`, e atualizar a Política de Privacidade.
+O papel real depende de quem decide na prática e do contrato, que ainda não existe. **A InfoTech não fica isenta por ser operadora:** pode responder junto se descumprir a lei ou as instruções (art. 42) e tem dever próprio de segurança (art. 46) e de registro das operações (art. 37).
+
+### Para confirmar com advogado
+
+1. Se o Marco Civil (art. 15) se aplica: ele manda o provedor de aplicações que seja pessoa jurídica, com atividade profissional e fins econômicos, guardar registros de acesso por 6 meses. Hoje o sistema guarda 90 dias de atividade, sem IP.
+2. Os papéis acima e as cláusulas do contrato.
+3. Se 90 dias para nome e e-mail bastam para eventuais reclamações.
+
+### Para aplicar depois da aprovação
+
+Nome e e-mail: definir `metadata_grace_days = 90`; a rotina já existe e está testada. Atividade em 180 dias: pequena migração em `stoski_delivery_cleanup_metadata`. Nos dois casos, atualizar a Política de Privacidade.
 
 ## Vigilância
 

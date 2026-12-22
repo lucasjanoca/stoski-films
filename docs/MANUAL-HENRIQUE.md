@@ -5,7 +5,7 @@ Painel: https://stoski-films.infotech-io.com.br/admin.html → **Entregas de ví
 ## Fazer uma entrega
 
 1. **Nova entrega**: nome do cliente, título e a data até quando ele terá acesso.
-2. Arraste os filmes. Para cada um, escolha **Original** (para baixar, qualidade máxima) ou **Versão web** (MP4 H.264, para assistir no site). O ideal é enviar os dois com o mesmo nome de filme.
+2. Arraste os filmes. Para cada um, escolha **Original** (para baixar, qualidade máxima) ou **Versão web** (MP4 H.264, para assistir no site). Cada filme aceita **um original e uma versão web**. Envie o primeiro e, no segundo, selecione o mesmo filme na lista. Outro corte ou outra versão entra como **Novo filme**, com um nome diferente.
 3. Espere aparecer **Pronto**. São até 50 GB por arquivo e 500 GB no total. Se a internet cair ou a página fechar, volte à entrega e use **Retomar**, escolhendo o mesmo arquivo.
 4. **Criar link**, com PIN. Copie na hora: o endereço e o PIN só aparecem uma vez. Mande o PIN separado do link.
 

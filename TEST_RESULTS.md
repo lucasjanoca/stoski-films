@@ -210,3 +210,27 @@ Executado em Windows real (GitHub Actions, PowerShell 5.1.26100, PostgreSQL 17.1
 ## Originais múltiplos e cancelamento de envio — 22/12/2026
 
 Defeitos achados na validação feita com o Codex e reproduzidos de forma independente: os 4 testes novos (3 de navegador, 1 de Node) falham na versão publicada `9ab27ab` e passam com a correção. API e R2 simulados.
+
+## Homologação da 1.0.1 em produção — 22/12/2026
+
+Site, Worker `7e1bfad6`, Supabase e R2 reais, com duas entregas fictícias ("TESTE v1.0.1 - A" e "- B"), no navegador do Lucas. Base: `e0d1f5e`; 34 arquivos publicados com hash idêntico ao commit.
+
+| Verificação | Resultado |
+| --- | --- |
+| Criar entrega, enviar versão web (0,6 MB) e originais (9,6 e 34,6 MB) | prontos |
+| Recarregar a página no meio do envio de 34,6 MB e retomar | a parte já recebida foi mantida; só as outras duas foram reenviadas |
+| Cancelar sem rede, depois com rede | pendência preservada, depois removida; nenhuma reserva ou objeto restante |
+| Descartar envio já pronto (`409 UPLOAD_STATE`) | pendência removida, arquivo mantido |
+| Cota | igual à soma dos arquivos, byte a byte |
+| Trocar rápido de A para B; link de A criado com atraso | nada de A na tela de B; aviso para revisar |
+| PIN errado e certo; queda logo após o PIN | sala reaberta sem repetir o PIN |
+| Reproduzir e avançar | sem erro |
+| Baixar os dois originais e o ZIP | SHA-256 idênticos; `Range` 206 e 416 |
+| Sessão de A pedindo arquivo de B, e o contrário | 404 |
+| Revogar com a sala aberta | 401 imediato |
+| Link vencido com a sala aberta | 401 na sala, na reprodução e no download |
+| Entrega vencida e reativada pelo painel | retenção exibida; link antigo continua inválido |
+| Painel e sala em 375 px | sem rolagem lateral |
+| Segundo original no mesmo filme | **recusado com mensagem enganosa**; corrigido nesta versão |
+
+O seletor nativo de "Salvar como" do ZIP foi substituído por gravação em memória. O vencimento foi antecipado no banco, só nas entregas fictícias.
