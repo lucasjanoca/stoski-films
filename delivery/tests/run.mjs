@@ -262,7 +262,7 @@ async function clientTests() {
     await noOverflow(page);
     await close(page);
   });
-  await test('ZIP64 local aborta o arquivo quando um original é revogado durante a coleção', async () => {
+  await test('ZIP64 local pausa quando a sessão termina, continua após reabrir o link e aborta se cancelado', async () => {
     const page=await newPage();
     await page.addInitScript(()=>{
       window.__zipTest={closed:false,aborted:false};
@@ -272,12 +272,22 @@ async function clientTests() {
     });
     await clientApi(page,{'GET /session':()=>ok({status:'active'}),'GET /gallery':()=>ok(localZipFixture()),
       'GET /files/local-a/download':()=>({status:200,contentType:'video/mp4',body:'abc'}),
-      'GET /files/local-b/download':()=>fail(401,'SESSION_INVALID')});
+      'GET /files/local-b/download':()=>active?{status:200,contentType:'video/mp4',body:'defg'}:fail(401,'SESSION_INVALID')});
+    let active=false;
+    const paused=()=>page.waitForSelector('#archive-action button:has-text("Continuar download"):visible');
     await page.goto(BASE+'/delivery/');
     await page.click('#local-zip-download');
+    await paused();
+    assert((await page.textContent('#archive-action')).includes('sua sessão terminou'),'explica a pausa');
+    await page.click('#archive-action button:has-text("Cancelar")');
     await page.waitForFunction(()=>window.__zipTest.aborted);
     assert(!(await page.evaluate(()=>window.__zipTest.closed)),'ZIP incompleto não publicado');
-    assert((await page.textContent('#archive-action')).includes('Não foi possível salvar o ZIP completo'),'feedback de falha');
+    await page.waitForSelector('#local-zip-download:enabled');
+    await page.click('#local-zip-download');
+    await paused();
+    active=true;
+    await page.click('#archive-action button:has-text("Continuar download")');
+    await page.waitForFunction(()=>window.__zipTest.closed);
     await close(page);
   });
   await test('ZIP64 local só aparece com lista completa e navegador compatível', async () => {
