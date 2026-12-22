@@ -57,3 +57,34 @@ física pelo cron.
 - Banco isolado: cota 500 GB, reserva lógica de 50 GB aceita e 50 GB + 1 byte rejeitado com rollback. Contagens de arquivos/links adicionadas à RPC de armazenamento; execução indisponível para anon/authenticated. Produção mantém a versão do Worker e recebeu somente a alteração aditiva da RPC de contagens.
 - Revisão ao vivo: páginas Início, Portfólio (filtros e player), Serviços (categorias) e Contato (pré-seleção e resumo sem enviar WhatsApp); painel com sessão existente e visão geral de entregas.
 - Limitações: Chrome/Edge desktop compatível para ZIP64 local, espaço em disco e sessão válida; sem retomada da coleção. Não foi efetuada transferência de 50 GB nem novo login Google/MFA por Henrique. Vídeos demonstrativos do portfólio devem ser substituídos pelo material autorizado do cliente.
+
+## 21/12/2026 — finalização (branch `fix/finalizacao-20261221`)
+
+Três níveis, que não se substituem: **simulado** (API falsa), **transferência local** (bytes reais no Chromium, servidor local com o contrato do Worker) e **ambiente real** (Supabase/Cloudflare).
+
+### Simulado
+
+- **33/33** testes de navegador (`delivery/tests/run.mjs`) e **15/15** de Node (`ZIP64_SPARSE=1`).
+- Regressões novas executadas também contra o código anterior: as 3 de upload falham nele. Com 2.970 de 2.975 partes prontas, a versão anterior reenviava 2.875 partes; a nova envia 5.
+
+### Transferência local (`delivery/tests/large-transfer.mjs`)
+
+| | Upload | ZIP64 |
+| --- | --- | --- |
+| Bytes | 49.900.000.000 (2.975 partes de 16 MiB) | 6.000.005.010, 25 arquivos, o maior com 5,64 GB |
+| Interrupções | pausa, servidor fora por 40 s, 3 conexões cortadas, 4 URLs expiradas, aba fechada em 60% | 3 conexões cortadas, sessão encerrada no meio |
+| Resultado | concluído; 0 partes reenviadas, 0 MD5 inválidos | concluído; 3 retomadas no byte exato |
+| Integridade | MD5 das 2.975 partes e composto `3edabd45bd630ad8c3c96fa5b50f5720-2975` iguais à origem | SHA-256 e CRC dos 25 arquivos iguais, lidos por Python zipfile |
+| Tempo e memória | 1.156 s; pico de 791 MB no navegador | 61 s; pico de 644 MB no navegador |
+
+Cancelamento: chama `abort`, remove o registro local e o envio some do servidor. Não valida CORS, desempenho nem limites do R2. No ZIP, o destino foi um arquivo real do navegador (OPFS), não o seletor nativo.
+
+### Ambiente real
+
+- Homologação (SQL com rollback): 50 GB aceito e +1 byte recusado; cota de 500 GB cheia recusa 1 byte; envio vencido entra na limpeza; 41ª tentativa por minuto recusada; 5 erros seguidos de PIN bloqueiam até o PIN certo; 12 erros intercalados com acertos não bloqueiam; prazo do envio em 72 h.
+- Produção, somente leitura: rotas administrativas e de arquivos sem sessão retornam 401; JWT forjado e token inválido recusados; HSTS, `nosniff` e `X-Frame-Options: SAMEORIGIN` presentes; bucket sem domínio público; CORS do R2 restrito ao site; MFA obrigatório ativo; tabelas de entregas sem acesso para `anon` e `authenticated`.
+- Todas as páginas em 1366 px e iPhone 13, com o conteúdo publicado: sem rolagem horizontal, erros de console ou violações axe (WCAG 2.1 A/AA), exceto rótulos de botões da Sala de Cinema que não repetem o texto visível literalmente.
+
+### Não testado
+
+- Upload de 50 GB no R2, login Google e TOTP com pessoa real, seletor nativo no Chrome e no Edge, console do Google Auth Platform e disco realmente cheio (só simulado).

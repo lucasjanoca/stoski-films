@@ -1,6 +1,6 @@
 # Stoski Films — checklist de liberação
 
-Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
+Atualizado em 21/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
 
 ## Pronto
 
@@ -32,13 +32,50 @@ Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Credenciais R2 de leitura e escrita vinculadas apenas ao bucket de homologação.
 - [x] Regressão local de 49,9 GB (arquivo esparso, API simulada): 2/2 testes, incluindo retomada e limite decimal de 50 GB.
 - [x] Chave de serviço exclusiva do Supabase de homologação instalada e validada em 20/12; API com troca de link, sessão, galeria e download real. Produção e homologação usam credenciais e buckets distintos.
-- [ ] Teste real de upload próximo de 50 GB e retomada após interrupção, exclusivamente em homologação com credenciais validadas e dados sintéticos.
+- [ ] Teste de upload próximo de 50 GB **no R2 de homologação**. Em 21/12 o motor de envio transferiu 49,9 GB reais no Chromium contra um servidor local com o contrato do Worker (ver `TEST_RESULTS.md`); falta repetir contra o R2, com um proprietário de homologação autenticado (AAL2).
 
 ## Limitação operacional conhecida
 
-- O ZIP de servidor continua limitado a 1 MiB e 20 originais. A Sala de Cinema oferece ZIP64 local para coleções maiores (até 200 originais, 50 GB por arquivo, 500 GB no total), em navegador desktop com File System Access API. Sem suporte, o download individual continua disponível. O ZIP local requer espaço em disco, página aberta e sessão válida; não possui retomada automática.
+- O ZIP de servidor continua limitado a 1 MiB e 20 originais. A Sala de Cinema oferece ZIP64 local para coleções maiores (até 200 originais, 50 GB por arquivo, 500 GB no total), em navegador desktop com File System Access API. Sem suporte, o download individual continua disponível. O ZIP local requer espaço em disco, e página aberta. Desde 21/12 (branch de finalização) retoma sozinho após queda de internet e pausa, com botão Continuar, se a sessão terminar. Fechar a página ainda exige recomeçar: o navegador só confirma o arquivo no fim da gravação.
 - O teste real confirma o fluxo completo com arquivo pequeno, não o envio de 50 GB ou sua retomada após interrupção.
 
 ## Antes de qualquer deploy do Worker
 
 Seguir `delivery/WORKER-DEPLOYMENT.md`: manter `fetch_redirect_error`, bindings, rota, cron e secrets.
+
+## Finalização — 21/12/2026 (branch `fix/finalizacao-20261221`, aguardando revisão)
+
+Entra em produção ao fazer merge na `main`:
+
+- [x] Upload: retomada lê todas as páginas de partes (antes, só as 100 primeiras; o resto era reenviado).
+- [x] Upload: queda longa de internet não encerra o envio; nova tentativa automática a cada 30 s.
+- [x] Upload: conclusão com prazo de 120 s e repetição segura; pausa durante o preparo da parte não deixa tarefa presa.
+- [x] ZIP64: retomada por `Range` no byte exato, pausa por sessão encerrada e aviso de disco cheio.
+- [x] Publicação: o site deixa de servir documentos internos, testes, migrações e configuração do Worker.
+- [x] Portfólio: `evento.webp` estava truncado e o cartão "Presença" aparecia vazio; há um fundo abstrato provisório.
+- [x] Retrato: 1,98 MB para 66 KB. Página 404 própria, link de privacidade no rodapé, teclado e leitor de tela nos cartões.
+- [x] CI: testes de navegador, transferências reais locais e detecção de imagem truncada.
+
+Precisa de autorização separada (banco de produção, já aplicada e testada em homologação):
+
+- [ ] `supabase/migrations/20261221233000_stoski_delivery_upload_window_and_pin_reset.sql`: prazo do envio de 24 h para 72 h e contador de PIN zerado no acerto.
+
+Precisa do Henrique ou do Lucas:
+
+- [ ] Google Auth Platform: conferir Branding, registrar https://infotech-io.com.br/privacidade/, manter só `openid`, `email` e `profile`, publicar o app.
+- [ ] Vídeos autorizados para os três projetos do portfólio (Histórias a dois, Presença, Movimento), confirmação do filme em destaque e uma imagem real de evento.
+- [ ] Seletor nativo de salvamento do ZIP em Chrome e Edge reais (exige clique humano).
+- [ ] Revisar os títulos da página Serviços: hoje "Completão / Vídeo na íntegra / Completo.".
+
+Melhorias futuras, sem vulnerabilidade comprovada:
+
+- [ ] Entregas encerradas mantêm nome e e-mail do cliente no banco. Definir prazo de retenção.
+- [ ] Cada trecho reproduzido grava uma linha de auditoria; agrupar no Worker para poupar o banco gratuito.
+- [ ] A regra de ciclo de vida `filmes/` do R2 de produção não cobre os arquivos atuais (`delivery/v1/`). A exclusão depende só do cron; avaliar uma segunda proteção.
+- [ ] Remover o Worker de teste `stoski-r2-test-20261218-a7f4` e encerrar os PRs antigos 7 e 9, se não forem mais usados.
+
+## Plano de rollback
+
+1. Site: `git revert -m 1 <merge>` na `main`; o GitHub Pages republica em poucos minutos. Não há mudança de contrato com o Worker, então a versão anterior volta a funcionar sem outro ajuste.
+2. Banco (se a migração for aplicada): instruções de reversão no fim do próprio arquivo. Nenhum dado é apagado.
+3. Worker: não foi alterado. Produção segue na versão `c31eea47`.
