@@ -31,7 +31,7 @@ Get-ChildItem "$raiz\supabase\migrations\*stoski_delivery*.sql" | Sort-Object Na
 
 # Responde as perguntas do instalador no lugar da pessoa. A senha mostrada na tela e capturada como a pessoa faria.
 $global:senhaDigitada = 'errada'; $global:mostrada = ''
-function global:Write-Host { param([Parameter(ValueFromRemainingArguments)]$o, $ForegroundColor) $t = "$o"; if ($t -match '^\s+([A-Za-z0-9]{28})$') { $global:mostrada = $Matches[1]; $t = '   (senha gerada)' }; Microsoft.PowerShell.Utility\Write-Host $t }
+function global:Write-Host { param([Parameter(Position=0, ValueFromRemainingArguments)]$o, $ForegroundColor) $t = "$o"; if ($t -match '^\s+([A-Za-z0-9]{28})$') { $global:mostrada = $Matches[1]; $t = '   (senha gerada)' }; Microsoft.PowerShell.Utility\Write-Host $t }
 function global:Read-Host { param($Prompt, [switch]$AsSecureString)
   $r = switch -Wildcard ($Prompt) { 'Host' { 'teste.pooler.supabase.com' } 'Senha do banco' { $global:senhaDigitada } 'Digite os 4*' { $global:mostrada.Substring(24) } default { '' } }
   if ($AsSecureString) { $s = New-Object Security.SecureString; $r.ToCharArray() | ForEach-Object { $s.AppendChar($_) }; return $s }; $r }
@@ -42,7 +42,10 @@ $global:senhaDigitada = 'Senha-De-Teste-1'
 $f = @(Get-ChildItem $destino -Filter 'stoski-*.7z')
 Ok 'instalador fez o primeiro backup' ($f.Count -eq 1 -and (Get-Content "$destino\ULTIMO-RESULTADO.txt") -match '^SUCESSO')
 Ok 'senhas nao ficam legiveis na configuracao' (-not (Select-String -Path "$kit\config.clixml" -SimpleMatch $global:senhaDigitada, $global:mostrada))
-Ok 'pastas so para o usuario e o sistema' (@((Get-Acl $destino).Access).Count -eq 2 -and @((Get-Acl $kit).Access).Count -eq 2)
+foreach ($d in $destino, $kit) { (Get-Acl $d).Access | ForEach-Object { Write-Host "   $(Split-Path $d -Leaf): $($_.IdentityReference) $($_.FileSystemRights) herdada=$($_.IsInherited)" } }
+$eu = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$fora = foreach ($d in $destino, $kit, "$kit\config.clixml", $f[0].FullName) { (Get-Acl $d).Access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin $eu, 'S-1-5-18' } }
+Ok 'pastas, configuracao e copias so para o usuario e o sistema' (-not $fora)
 $t = Get-ScheduledTask 'Backup Stoski Films'; $i = $t | Get-ScheduledTaskInfo
 Ok 'tarefa: domingo, 06:00, roda depois se o PC estava desligado' ($i.NextRunTime.DayOfWeek -eq 'Sunday' -and $i.NextRunTime.Hour -eq 6 -and $t.Settings.StartWhenAvailable)
 Start-Sleep 1
