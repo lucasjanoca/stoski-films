@@ -540,6 +540,7 @@ async function setEventExpiry(ev, dateInput) {
 }
 
 async function deleteEvent(ev) {
+  const page = navigation;
   const ok = await confirmAction({
     title: 'Excluir esta entrega?',
     text: `Todos os filmes de "${ev.client_name || ev.title}" serão apagados do armazenamento e todos os links deixarão de funcionar. A exclusão manual começa imediatamente, sem os ${RETENTION_DAYS} dias de retenção, e não pode ser desfeita.`,
@@ -553,7 +554,7 @@ async function deleteEvent(ev) {
     uploads.delete(String(ev.id));
     toast('Exclusão iniciada. A confirmação aparece no filtro “Exclusões”.', 'success');
     refreshStorage();
-    location.hash = '#/entregas';
+    if (page === navigation) location.hash = '#/entregas'; // não tira a pessoa da tela para onde ela já foi
   } catch (error) { toast(errorText(error), 'error'); }
 }
 

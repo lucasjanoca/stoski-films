@@ -231,6 +231,8 @@ Site, Worker `7e1bfad6`, Supabase e R2 reais, com duas entregas fictícias ("TES
 | Link vencido com a sala aberta | 401 na sala, na reprodução e no download |
 | Entrega vencida e reativada pelo painel | retenção exibida; link antigo continua inválido |
 | Painel e sala em 375 px | sem rolagem lateral |
+| Sair por outra aba com link e PIN na tela | diálogo fechado, campos limpos, painel bloqueado nas duas |
+| Mudar de tela durante a exclusão de uma entrega | **voltava para a lista**; corrigido nesta versão |
 | Segundo original no mesmo filme | **recusado com mensagem enganosa**; corrigido nesta versão |
 
 O seletor nativo de "Salvar como" do ZIP foi substituído por gravação em memória. O vencimento foi antecipado no banco, só nas entregas fictícias.

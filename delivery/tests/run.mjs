@@ -1006,6 +1006,29 @@ async function adminTests() {
     await close(page);
   });
 
+  await test('exclusão lenta não tira a pessoa da entrega que ela abriu depois', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    await adminApi(page, db);
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    await page.route('**/admin/events/ev2', async route => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      await hold; return route.fallback();
+    });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev2');
+    await page.waitForSelector('.panel-danger');
+    await page.click('.panel-danger button');
+    await page.fill('#confirm-input', 'EXCLUIR');
+    await page.click('#confirm-ok');
+    await page.evaluate(() => { location.hash = '#/entregas/ev1'; });
+    await page.waitForSelector('#file-input-ev1', { state: 'attached' });
+    release();
+    await page.waitForSelector('#toasts > *');
+    eq(await page.evaluate(() => location.hash), '#/entregas/ev1', 'permanece na entrega aberta');
+    await close(page);
+  });
+
   await test('excluir entrega exige digitar EXCLUIR', async () => {
     const page = await adminPage();
     const db = adminDb();
