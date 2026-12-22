@@ -236,3 +236,17 @@ Site, Worker `7e1bfad6`, Supabase e R2 reais, com duas entregas fictícias ("TES
 | Segundo original no mesmo filme | **recusado com mensagem enganosa**; corrigido nesta versão |
 
 O seletor nativo de "Salvar como" do ZIP foi substituído por gravação em memória. O vencimento foi antecipado no banco, só nas entregas fictícias.
+
+### Conferência depois do PR #19 (`f17c7e8`)
+
+| Verificação | Resultado |
+| --- | --- |
+| Verificação de qualidade 51080600024 e publicação 51080600197 | aprovadas |
+| Arquivos publicados | 34 de 34 com hash idêntico ao commit |
+| Login com Google sem o código do autenticador | API responde 403 |
+| Login completo, criar e excluir entrega fictícia | aprovado |
+| Arquivos fictícios | removidos do R2; cota de volta a 26.857.880 bytes |
+| Worker, 2h30 de registros | nenhuma resposta 5xx |
+| Tabelas da Stoski | todas com RLS; nenhuma acessível sem login |
+
+**Não testado no ar:** o aviso de segundo original e a correção da exclusão lenta (só nos testes automáticos, com o mesmo código), celular físico e a janela nativa "Salvar como" do ZIP.

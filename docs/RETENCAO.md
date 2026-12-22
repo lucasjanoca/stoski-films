@@ -30,9 +30,15 @@ Hoje não existem miniaturas, capas ou fotografias no R2, os ZIPs são gerados d
 
 O que permanece: título, datas, nome e e-mail do cliente, totais excluídos e auditoria (90 dias). Nome e e-mail só serão apagados quando `metadata_grace_days` for definido, com autorização do Lucas (hoje está vazio).
 
-## Dados pessoais: situação atual e proposta (aguarda aprovação do Lucas)
+## Dados pessoais: situação atual e proposta (aprovada com condições)
 
-Nada desta proposta está em vigor. A coluna "Hoje" foi conferida no banco e no Worker de produção em 22/12/2026.
+**Decisão do Lucas em 22/12/2026:**
+
+- Vídeos: mantidos a validade escolhida pelo Henrique e os 30 dias de guarda.
+- Nome, e-mail, título e datas: exclusão 90 dias após a exclusão definitiva dos vídeos **aprovada com condições**. Só pode ser ligada depois da revisão jurídica e técnica e do alinhamento com o Henrique.
+- Registro de atividade: continua em 90 dias até orientação jurídica.
+
+**Nada novo foi ativado.** `metadata_grace_days` segue vazio. A coluna "Hoje" foi conferida no banco e no Worker de produção em 22/12/2026.
 
 | Dado | Finalidade | Hoje | Quem apaga | Proposta e motivo |
 | --- | --- | --- | --- | --- |
@@ -67,9 +73,13 @@ O papel real depende de quem decide na prática e do contrato, que ainda não ex
 2. Os papéis acima e as cláusulas do contrato.
 3. Se 90 dias para nome e e-mail bastam para eventuais reclamações.
 
-### Para aplicar depois da aprovação
+### Para aplicar quando as condições forem cumpridas
 
 Nome e e-mail: definir `metadata_grace_days = 90`; a rotina já existe e está testada. Atividade em 180 dias: pequena migração em `stoski_delivery_cleanup_metadata`. Nos dois casos, atualizar a Política de Privacidade.
+
+## Regra antiga do R2
+
+O bucket tem a regra `filmes-90-dias`, que apaga o que estiver em `filmes/` 90 dias após o envio. Essa pasta está vazia e as entregas ficam em `delivery/v1/`, então a regra não alcança nenhum vídeo. **Nunca apontá-la para `delivery/v1/`**: ela conta a idade do arquivo, ignora a validade e apagaria antes do prazo.
 
 ## Vigilância
 
