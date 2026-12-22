@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, closeSync, openSync, readSync, truncateSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MultipartUpload, PartError, pendingStore } from '../js/admin/uploader.js';
+import { MultipartUpload, PartError, pendingStore, xhrPut } from '../js/admin/uploader.js';
+import { UPLOAD } from '../js/admin/config.js?v=20261221-retomada';
 import { MAX_FILE_BYTES, validateUpload } from '../js/admin/upload-rules.js';
 
 const SIZE = 49_900_000_000; // 49.9 decimal GB
@@ -127,4 +128,68 @@ test('49.9 GB initialization, resume from server parts, renewed signed URL and o
     storage.clear();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/* ---------- Regressões de 21/12/2026: contrato real do Worker (16 MiB, listagem de 100 em 100) ---------- */
+
+const REAL_PART = 16 * 1024 * 1024;
+const tiny = { name: 'a.mov', type: 'video/quicktime', lastModified: 1, slice: () => new Blob([new Uint8Array(8)]) };
+
+test('resume walks every page of server parts: 2.970 of 2.975 parts are not sent again', async () => {
+  const count = Math.ceil(SIZE / REAL_PART);
+  const missing = [7, 101, 1500, 2900, count];
+  const len = n => Math.min(REAL_PART, SIZE - (n - 1) * REAL_PART);
+  const stored = Array.from({ length: count }, (_, i) => i + 1).filter(n => !missing.includes(n));
+  const puts = []; let pages = 0;
+  const upload = new MultipartUpload({
+    file: { ...tiny, size: SIZE }, eventId: 'e', kind: 'original', title: 't', resume: { uploadId: 'u', partSize: REAL_PART },
+    api: {
+      get: async path => {
+        pages++;
+        const after = Number(new URL(path, 'http://x').searchParams.get('after')) || 0;
+        const page = stored.filter(n => n > after).slice(0, 100);
+        return { status: 'in_progress', part_size_bytes: REAL_PART, nextAfter: page.at(-1) ?? null, uploaded_parts: page.map(n => ({ part_number: n, etag: 'e' + n, size_bytes: len(n) })) };
+      },
+      post: async path => path.endsWith('/parts') ? { url: 'http://x' } : { id: 'ok' }
+    },
+    putPart: async () => { puts.push(1); return { etag: 'novo' }; }
+  });
+  await upload.start();
+  assert.equal(upload.state, 'completed', upload.error);
+  assert.equal(puts.length, missing.length);
+  assert.ok(pages >= 30);
+});
+
+test('xhrPut with an already aborted signal rejects instead of hanging', async () => {
+  globalThis.XMLHttpRequest = class { upload = {}; open() {} setRequestHeader() {} abort() {} send() { throw new Error('must not send'); } };
+  const c = new AbortController(); c.abort();
+  await assert.rejects(Promise.race([xhrPut('http://x', new Blob(), { signal: c.signal }), new Promise(r => setTimeout(r, 200))]), { code: 'aborted' });
+});
+
+test('long outage waits and resumes alone; slow completion is retried; permanent refusal stops', async () => {
+  const saved = { ...UPLOAD };
+  UPLOAD.maxAttempts = 1; UPLOAD.offlineRetryMs = 20;
+  let puts = 0, completes = 0;
+  const make = putPart => new MultipartUpload({
+    file: { ...tiny, size: 8 }, eventId: 'e', kind: 'original', title: 't', putPart,
+    api: { post: async path => {
+      if (path.endsWith('/init')) return { upload_id: 'u', part_size_bytes: REAL_PART };
+      if (path.endsWith('/parts')) return { url: 'http://x' };
+      if (++completes === 1) throw Object.assign(new Error(), { code: 'timeout' });
+      return { id: 'ok' };
+    } }
+  });
+  try {
+    const up = make(async () => { if (++puts < 3) throw new PartError('network_error'); return { etag: 'e' }; });
+    const seen = [];
+    const done = new Promise(r => up.addEventListener('change', ({ detail }) => { seen.push(detail.state); if (['completed', 'error'].includes(detail.state)) r(); }));
+    up.start(); await done;
+    assert.equal(up.state, 'completed', up.error);
+    assert.ok(seen.includes('offline'));
+    assert.equal(completes, 2);
+    const refused = make(async () => { throw new PartError('http_error', 400); });
+    await refused.start();
+    assert.equal(refused.state, 'error');
+    refused._cleanup();
+  } finally { Object.assign(UPLOAD, saved); storage.clear(); }
 });

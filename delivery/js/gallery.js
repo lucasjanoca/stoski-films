@@ -2,7 +2,7 @@
 // Sessão: cookie HttpOnly emitido por POST /access/exchange. Este script nunca lê nem guarda o token
 // além da variável local usada na troca; a URL é limpa antes de qualquer requisição.
 
-import { isZip64Eligible, writeZip64 } from './core/zip64.js?v=20261220-zip64';
+import { isZip64Eligible, writeZip64 } from './core/zip64.js?v=20261221-retomada';
 import { createApi, fileUrl, ARCHIVE_URL } from './core/api.js?v=20261217-homologado';
 import { $, h, setChildren, clear, announce, focusHeading, icon, demoState } from './core/dom.js?v=20261217-homologado';
 import { formatBytes, formatDate, formatDuration, formatTimecode, daysUntil, estimateDownload, plural, parseDate } from './core/format.js?v=20261217-homologado';
@@ -53,7 +53,7 @@ const STATES = {
   },
   pin_locked: {
     kicker: 'PIN bloqueado', title: 'Acesso pausado por segurança',
-    text: 'O PIN foi digitado incorretamente várias vezes. Aguarde e tente mais tarde, ou peça ajuda à Stoski Films.',
+    text: 'O PIN foi digitado incorretamente várias vezes. Peça um novo link à Stoski Films.',
     icon: 'lock', actions: [CONTACT]
   },
   network: {
@@ -174,7 +174,7 @@ async function submitPin(event) {
   } catch (error) {
     if (error.code === 'pin_invalid') {
       const left = error.details?.attempts_remaining;
-      errorEl.textContent = 'PIN incorreto.' + (Number.isFinite(left) ? ` ${plural(left, 'tentativa restante', 'tentativas restantes')}.` : ' Confira e tente novamente.');
+      errorEl.textContent = 'PIN incorreto.' + (Number.isFinite(left) ? ` ${plural(left, 'tentativa restante', 'tentativas restantes')}.` : ' Confira e tente novamente. Após 5 erros este link é bloqueado; nesse caso, peça um novo à Stoski Films.');
       input.setAttribute('aria-invalid', 'true');
       input.select();
     } else if (error.code === 'network_error' || error.code === 'timeout') {
@@ -515,7 +515,7 @@ function renderArchive(archive) {
   [
     'Recomendado em computador, com internet estável.',
     `Garanta pelo menos ${formatBytes(archive.size * 1.05, 0)} livres no disco de destino.`,
-    local ? 'Mantenha esta página aberta até concluir. Se interromper, inicie novamente.' :
+    local ? 'Mantenha esta página aberta até concluir. Se a internet cair, o download continua de onde parou.' :
       'Se o ZIP for interrompido, inicie o download novamente.'
   ].forEach(tip => tips.append(h('li', {}, tip)));
   if (!local) {
@@ -528,13 +528,42 @@ function renderArchive(archive) {
   const button = h('button', { class: 'btn btn-primary btn-large', type: 'button', id: 'local-zip-download' },
     icon('archive'), 'Baixar coleção (ZIP)', h('span', { class: 'btn-size' }, formatBytes(archive.size)));
   const cancel = h('button', { class: 'btn btn-ghost btn-small', type: 'button', hidden: true }, 'Cancelar download');
+  const proceed = h('button', { class: 'btn btn-primary btn-small', type: 'button', hidden: true }, 'Continuar download');
   const status = h('p', { class: 'section-note', role: 'status', 'aria-live': 'polite' });
   cancel.addEventListener('click', () => activeArchive?.abort(new DOMException('Cancelado', 'AbortError')));
-  button.addEventListener('click', () => downloadLocalArchive(archive.localFiles, button, cancel, status));
-  action.append(button, cancel, status);
+  button.addEventListener('click', () => downloadLocalArchive(archive.localFiles, { button, cancel, proceed, status }));
+  action.append(button, proceed, cancel, status);
 }
 
-async function downloadLocalArchive(files, button, cancel, status) {
+/** Espera que termina antes se o download for cancelado. */
+function pauseFor(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const stop = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms);
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
+
+/** Abre um original a partir de um byte; só aceita resposta que continue exatamente dali. */
+async function openOriginal(file, signal, offset) {
+  const response = await fetch(fileUrl(file.id, 'download'), {
+    credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
+    headers: offset ? { Range: `bytes=${offset}-` } : {}
+  });
+  const valid = offset
+    ? response.status === 206 && response.headers.get('Content-Range') === `bytes ${offset}-${file.size - 1}/${file.size}`
+    : response.status === 200;
+  if (!valid || !response.body) {
+    await response.body?.cancel().catch(() => {});
+    throw Object.assign(new Error('Original indisponível.'), { status: response.status });
+  }
+  return response.body;
+}
+
+const ZIP_RETRY_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
+
+async function downloadLocalArchive(files, { button, cancel, proceed, status }) {
   if (activeArchive || !isZip64Eligible(files)) return;
   const controller = new AbortController();
   activeArchive = controller;
@@ -552,15 +581,27 @@ async function downloadLocalArchive(files, button, cancel, status) {
     status.textContent = 'Preparando a coleção…';
     await writeZip64(files, {
       signal: controller.signal,
-      open: async (file, signal) => {
-        const response = await fetch(fileUrl(file.id, 'download'), {
-          credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal
-        });
-        if (response.status !== 200 || !response.body) {
-          await response.body?.cancel().catch(() => {});
-          throw new Error('Original indisponível.');
+      open: openOriginal,
+      recover: async (error, { attempt, signal }) => {
+        const expired = error?.status === 401 || error?.status === 403;
+        // Arquivo removido ou resposta incoerente: insistir não resolve.
+        if (error?.status && !expired && error.status !== 429 && error.status < 500) throw error;
+        if (!expired && attempt <= ZIP_RETRY_DELAYS.length) {
+          status.textContent = 'Conexão interrompida. Retomando de onde parou…';
+          return pauseFor(ZIP_RETRY_DELAYS[attempt - 1], signal);
         }
-        return response.body;
+        status.textContent = expired
+          ? 'Download pausado: sua sessão terminou. Abra de novo o link da entrega em outra aba e, depois, clique em Continuar download aqui.'
+          : 'Download pausado por falta de conexão. Quando a internet voltar, clique em Continuar download.';
+        proceed.hidden = false;
+        await new Promise((resolve, reject) => {
+          const stop = () => { proceed.onclick = null; reject(signal.reason); };
+          if (signal.aborted) return stop();
+          signal.addEventListener('abort', stop, { once: true });
+          proceed.onclick = () => { signal.removeEventListener('abort', stop); proceed.onclick = null; resolve(); };
+        });
+        proceed.hidden = true;
+        status.textContent = 'Retomando…';
       },
       write: chunk => writable.write(chunk),
       onProgress: ({ downloaded, total, index, count }) => {
@@ -582,12 +623,15 @@ async function downloadLocalArchive(files, button, cancel, status) {
       ? 'Download cancelado. Você pode começar novamente.'
       : !writable && ['SecurityError', 'NotAllowedError', 'NotSupportedError'].includes(error?.name)
         ? 'O navegador não permitiu salvar o ZIP. Abra a sala no Chrome ou Edge do computador, ou baixe os filmes individualmente.'
+        : error?.name === 'QuotaExceededError'
+          ? 'Não há espaço suficiente no disco escolhido. Libere espaço ou escolha outro disco e comece novamente.'
         : 'Não foi possível salvar o ZIP completo. Tente novamente ou baixe os filmes individualmente.';
   } finally {
     activeArchive = null;
     button.disabled = false;
     cancel.hidden = true;
     cancel.disabled = false;
+    proceed.hidden = true;
   }
 }
 
@@ -639,6 +683,9 @@ async function init() {
   $('#pin-input').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 12); });
   $('#player').addEventListener('error', onVideoError);
   $('#player-error button').addEventListener('click', () => current && play(current));
+  window.addEventListener('beforeunload', event => {
+    if (activeArchive) { event.preventDefault(); event.returnValue = ''; }
+  });
   boot();
 }
 

@@ -4,10 +4,10 @@
 import { createApi } from '../core/api.js?v=20261217-homologado';
 import { $, $$, h, clear, setChildren, announce, icon, demoState } from '../core/dom.js?v=20261217-homologado';
 import { formatBytes, formatDate, formatDateTime, formatDuration, daysUntil, toDateInput, endOfDayIso, formatSpeed, formatEta, plural, parseDate } from '../core/format.js?v=20261217-homologado';
-import { createAdminAuth, createDemoAuth } from './auth.js?v=20261217-homologado';
-import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261217-homologado';
-import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261217-homologado';
-import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261217-homologado';
+import { createAdminAuth, createDemoAuth } from './auth.js?v=20261221-retomada';
+import { FEATURES, STORAGE_ALERTS } from './config.js?v=20261221-retomada';
+import { MultipartUpload, pendingStore, UPLOAD_ERRORS, xhrPut } from './uploader.js?v=20261221-retomada';
+import { validateUpload, suggestKind, suggestTitle, fingerprint, ALLOWED } from './upload-rules.js?v=20261221-retomada';
 
 let api;
 let auth;
@@ -1016,7 +1016,7 @@ function bindStatic() {
     renderEventList();
   });
   window.addEventListener('beforeunload', e => {
-    const busy = [...uploads.values()].flat().some(i => i.upload && ['uploading', 'checking', 'completing'].includes(i.upload.state));
+    const busy = [...uploads.values()].flat().some(i => i.upload && ['uploading', 'checking', 'completing', 'offline'].includes(i.upload.state));
     if (busy) { e.preventDefault(); e.returnValue = ''; }
   });
   document.addEventListener('visibilitychange', updateWakeLock);

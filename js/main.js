@@ -445,7 +445,7 @@ function fillStory(id) {
 function openStory(card) {
   const id = card?.dataset.project;
   if (!id || !PROJECTS[id] || !storyModal) return;
-  lastStoryTrigger=card;
+  lastStoryTrigger=card.querySelector('.work-open')||card;
   fillStory(id);
   if (typeof storyModal.showModal === 'function') storyModal.showModal();
   else storyModal.setAttribute('open','');

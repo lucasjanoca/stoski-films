@@ -9,8 +9,8 @@
 // Os bytes nunca passam pelo Worker. Nenhuma URL pré-assinada é persistida.
 
 import { blobMd5Base64 } from './md5.js?v=20261217-homologado';
-import { UPLOAD, FEATURES } from './config.js?v=20261217-homologado';
-import { contentTypeFor, fingerprint } from './upload-rules.js?v=20261217-homologado';
+import { UPLOAD, FEATURES } from './config.js?v=20261221-retomada';
+import { contentTypeFor, fingerprint } from './upload-rules.js?v=20261221-retomada';
 
 const STORE_KEY = 'stoski_delivery_uploads_v1';
 
@@ -63,12 +63,16 @@ export function xhrPut(url, blob, { onProgress, signal, headers = {} } = {}) {
     xhr.ontimeout = () => reject(new PartError('network_error'));
     xhr.onabort = () => reject(new PartError('aborted'));
     if (signal) {
-      if (signal.aborted) return xhr.abort();
+      // abort() antes de send() não dispara onabort: sem rejeitar aqui a promessa ficaria pendente para sempre.
+      if (signal.aborted) { xhr.abort(); return reject(new PartError('aborted')); }
       signal.addEventListener('abort', () => xhr.abort(), { once: true });
     }
     xhr.send(blob);
   });
 }
+
+// Falhas passageiras: o envio espera a conexão voltar em vez de exigir um clique.
+const TRANSIENT = new Set(['network_error', 'timeout', 'server_error', 'rate_limited', 'service_unavailable', 'database_unavailable']);
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -100,6 +104,8 @@ export class MultipartUpload extends EventTarget {
     this.result = null;
     this.crc32 = null;
     this._samples = [];
+    this._runSeq = 0;             // muda a cada retomada; tarefas de uma execução antiga param sozinhas
+    this._retryTimer = null;
     this._onOnline = () => { if (this.state === 'offline') this.resume(); };
     window.addEventListener('online', this._onOnline);
   }
@@ -150,9 +156,8 @@ export class MultipartUpload extends EventTarget {
         const status = await this.api.get('/admin/uploads/' + encodeURIComponent(this.uploadId));
         if (status.status && status.status !== 'in_progress') throw Object.assign(new Error('upload_closed'), { code: 'upload_closed' });
         this.partSize = Number(status.part_size_bytes) || this.partSize;
-        for (const part of status.uploaded_parts || []) {
-          this.done.set(Number(part.part_number), { etag: part.etag, size: Number(part.size_bytes) || this._partLength(Number(part.part_number)) });
-        }
+        await this._loadServerParts(status);
+        if (this.state === 'canceled') return;
       } else {
         const init = await this.api.post('/admin/uploads/init', {
           event_id: this.eventId,
@@ -185,29 +190,53 @@ export class MultipartUpload extends EventTarget {
     }
   }
 
+  /** O servidor lista as partes em páginas (100 por vez); sem percorrer todas, a retomada reenviaria o restante. */
+  async _loadServerParts(first) {
+    let page = first;
+    let marker = 0;
+    const total = this.partSize ? Math.ceil(this.file.size / this.partSize) : 0;
+    while (page) {
+      const parts = page.uploaded_parts || [];
+      for (const part of parts) {
+        const n = Number(part.part_number);
+        const size = Number(part.size_bytes) || this._partLength(n);
+        // Parte fora do intervalo ou com tamanho inesperado é reenviada.
+        if (n >= 1 && n <= total && size === this._partLength(n)) this.done.set(n, { etag: part.etag, size });
+      }
+      const next = Number(page.nextAfter) || 0;
+      if (!parts.length || next <= marker || this.done.size >= total || this.state === 'canceled') return;
+      marker = next;
+      page = await this.api.get('/admin/uploads/' + encodeURIComponent(this.uploadId) + '?after=' + marker);
+    }
+  }
+
   _partLength(n) {
     const start = (n - 1) * this.partSize;
     return Math.min(this.partSize, this.file.size - start);
   }
 
   async _run() {
+    clearTimeout(this._retryTimer);
+    const run = ++this._runSeq;
+    this.urls.clear(); // endereços guardados podem ter expirado durante a pausa
+    const active = () => this.state === 'uploading' && run === this._runSeq;
     this._set('uploading');
     const queue = [];
     for (let n = 1; n <= this.partCount; n++) if (!this.done.has(n)) queue.push(n);
 
     const worker = async () => {
-      while (this.state === 'uploading' && queue.length) {
+      while (active() && queue.length) {
         const n = queue.shift();
         try {
-          await this._uploadPart(n);
+          await this._uploadPart(n, active);
         } catch (error) {
-          if (this.state !== 'uploading') { queue.unshift(n); return; }
+          if (!active()) return;
           throw error;
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(this.concurrency, queue.length || 1) }, worker));
-    if (this.state !== 'uploading') return;
+    if (!active()) return;
     if (this.done.size !== this.partCount) return;
     await this._complete();
   }
@@ -228,16 +257,17 @@ export class MultipartUpload extends EventTarget {
     return entry;
   }
 
-  async _uploadPart(n) {
+  async _uploadPart(n, active) {
     const start = (n - 1) * this.partSize;
     const blob = this.file.slice(start, start + this._partLength(n));
     let attempt = 0;
     let refreshedUrl = false;
-    while (this.state === 'uploading') {
+    while (active()) {
       const controller = new AbortController();
       this.inflight.set(n, { loaded: 0, controller });
       try {
         const { url, headers } = await this._url(n, blob);
+        if (!active()) throw new PartError('aborted');
         const { etag } = await this.putPart(url, blob, {
           headers,
           signal: controller.signal,
@@ -249,23 +279,29 @@ export class MultipartUpload extends EventTarget {
         this._emit();
         return;
       } catch (error) {
-        this.inflight.delete(n);
-        if (this.state !== 'uploading' || error.code === 'aborted') throw error;
+        if (this.inflight.get(n)?.controller === controller) this.inflight.delete(n);
+        if (!active() || error.code === 'aborted') throw error;
         if (error.code === 'url_expired' && !refreshedUrl) { this.urls.delete(n); refreshedUrl = true; continue; }
         if (error.code === 'etag_not_exposed') throw error;
-        if (error.code === 'network_error' && navigator.onLine === false) {
-          this.state = 'offline';
-          for (const { controller } of this.inflight.values()) controller.abort();
-          this.inflight.clear();
-          this._emit();
-          throw error;
-        }
+        if (error.code === 'network_error' && navigator.onLine === false) { this._goOffline(); throw error; }
         attempt++;
-        if (attempt >= UPLOAD.maxAttempts || (error.status && error.status < 500 && error.code !== 'url_expired')) throw error;
+        const transient = TRANSIENT.has(error.code);
+        // Internet caída com o Wi-Fi ligado não muda navigator.onLine: aguarda e tenta de novo sozinho.
+        if (attempt >= UPLOAD.maxAttempts && transient) { this._goOffline(); throw error; }
+        if (attempt >= UPLOAD.maxAttempts || (!transient && error.status && error.status < 500 && error.code !== 'url_expired')) throw error;
         this.urls.delete(n);
         await wait(Math.min(1000 * 2 ** (attempt - 1), 16000));
       }
     }
+  }
+
+  _goOffline() {
+    this.state = 'offline';
+    for (const { controller } of this.inflight.values()) controller.abort();
+    this.inflight.clear();
+    clearTimeout(this._retryTimer);
+    this._retryTimer = setTimeout(() => { if (this.state === 'offline') this.resume(); }, UPLOAD.offlineRetryMs);
+    this._emit();
   }
 
   _throttledEmit() {
@@ -279,7 +315,16 @@ export class MultipartUpload extends EventTarget {
     const parts = [...this.done.entries()].sort((a, b) => a[0] - b[0]).map(([part_number, p]) => ({ part_number, etag: p.etag }));
     const body = { parts };
     if (FEATURES.sendCrc32 && this.crc32) body.checksum_crc32 = this.crc32;
-    this.result = await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/complete', body);
+    // Unir milhares de partes pode demorar; a rota é idempotente, então repetir é seguro.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        this.result = await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/complete', body, { timeout: UPLOAD.completeTimeoutMs });
+        break;
+      } catch (error) {
+        if (this.state !== 'completing' || attempt >= 4 || !(TRANSIENT.has(error.code) || error.code === 'parts_not_complete')) throw error;
+        await wait(3000 * attempt);
+      }
+    }
     pendingStore.remove(this.uploadId);
     this._cleanup();
     this._set('completed');
@@ -300,6 +345,7 @@ export class MultipartUpload extends EventTarget {
 
   pause() {
     if (this.state !== 'uploading' && this.state !== 'offline') return;
+    clearTimeout(this._retryTimer);
     this.state = 'paused';
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
@@ -338,6 +384,7 @@ export class MultipartUpload extends EventTarget {
 
   _cleanup() {
     window.removeEventListener('online', this._onOnline);
+    clearTimeout(this._retryTimer);
     this.urls.clear();
   }
 }
@@ -348,6 +395,7 @@ export const UPLOAD_ERRORS = {
   invalid_part_size: 'O servidor retornou um tamanho de parte inválido.',
   missing_part_url: 'O servidor não forneceu o endereço de envio de uma parte.',
   network_error: 'Conexão perdida. O envio pode ser retomado.',
+  parts_not_complete: 'O armazenamento ainda não confirmou todas as partes. Retome para conferir novamente.',
   server_error: 'O armazenamento recusou temporariamente o envio. Tente retomar.',
   http_error: 'O armazenamento recusou a parte enviada.',
   url_expired: 'O endereço de envio expirou. Retome para gerar um novo.',

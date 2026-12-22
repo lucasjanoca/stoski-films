@@ -1,6 +1,6 @@
 # Stoski Films — checklist de liberação
 
-Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
+Atualizado em 21/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
 
 ## Pronto
 
@@ -23,7 +23,8 @@ Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Painel publica via RPC `stoski_publish` com revisão esperada (commit `fa57527`); deploy e quality check aprovados; versão nova conferida no site.
 - [x] MFA obrigatório habilitado em `private.stoski_security` após o deploy. Testes SQL com claims simulados para ambos os proprietários: AAL1 rejeitado, AAL2 autorizado, revisão incorreta retorna conflito sem mudar o conteúdo; UPDATE direto indisponível. Painel carregado normalmente após habilitação.
 - [x] Política de Privacidade publicada e acessível: https://infotech-io.com.br/privacidade/ (site institucional; inclui InfoTech Identity e Stoski Films).
-- [ ] Google OAuth: conferir Branding e status de publicação no Google Auth Platform, registrar a URL da política e publicar em produção, mantendo somente o escopo de identidade necessário. Console retornou HTTP 403 no navegador de trabalho; alteração não realizada.
+- [x] Google OAuth conferido em 21/12 (somente leitura): status **Testando**, com Lucas e Henrique como usuários de teste; nenhum escopo sensível ou restrito. Funciona para os dois; publicar não é requisito para o lançamento.
+- [x] Login Google + TOTP usado de verdade em produção por Henrique (18/12) e Lucas (17 e 18/12): sessões `aal2`, métodos `oauth+totp`.
 - [ ] Proteção nativa contra senhas vazadas: permanece indisponível no plano Free; Lucas optou por manter o Free e reforçar o MFA. Não atualizar o plano nem alterar configurações globais de autenticação de outros sistemas.
 
 ## Homologação isolada — 18/12/2026
@@ -32,13 +33,73 @@ Atualizado em 18/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Credenciais R2 de leitura e escrita vinculadas apenas ao bucket de homologação.
 - [x] Regressão local de 49,9 GB (arquivo esparso, API simulada): 2/2 testes, incluindo retomada e limite decimal de 50 GB.
 - [x] Chave de serviço exclusiva do Supabase de homologação instalada e validada em 20/12; API com troca de link, sessão, galeria e download real. Produção e homologação usam credenciais e buckets distintos.
-- [ ] Teste real de upload próximo de 50 GB e retomada após interrupção, exclusivamente em homologação com credenciais validadas e dados sintéticos.
+- [x] 49,9 GB sintéticos gravados e conferidos **no R2 de homologação** em 21/12/2026 por Worker temporário, já removido (ver `TEST_RESULTS.md`).
+- [ ] O mesmo tamanho pelo caminho completo: painel, login AAL2, URL assinada e R2. Exige um proprietário autenticado e um arquivo no computador dele.
 
 ## Limitação operacional conhecida
 
-- O ZIP de servidor continua limitado a 1 MiB e 20 originais. A Sala de Cinema oferece ZIP64 local para coleções maiores (até 200 originais, 50 GB por arquivo, 500 GB no total), em navegador desktop com File System Access API. Sem suporte, o download individual continua disponível. O ZIP local requer espaço em disco, página aberta e sessão válida; não possui retomada automática.
+- O ZIP de servidor continua limitado a 1 MiB e 20 originais. A Sala de Cinema oferece ZIP64 local para coleções maiores (até 200 originais, 50 GB por arquivo, 500 GB no total), em navegador desktop com File System Access API. Sem suporte, o download individual continua disponível. O ZIP local requer espaço em disco, e página aberta. Desde 21/12 (branch de finalização) retoma sozinho após queda de internet e pausa, com botão Continuar, se a sessão terminar. Fechar a página ainda exige recomeçar: o navegador só confirma o arquivo no fim da gravação.
 - O teste real confirma o fluxo completo com arquivo pequeno, não o envio de 50 GB ou sua retomada após interrupção.
 
 ## Antes de qualquer deploy do Worker
 
 Seguir `delivery/WORKER-DEPLOYMENT.md`: manter `fetch_redirect_error`, bindings, rota, cron e secrets.
+
+## Finalização — 21/12/2026 (branch `fix/finalizacao-20261221`, aguardando revisão)
+
+Entra em produção ao fazer merge na `main`:
+
+- [x] Upload: retomada lê todas as páginas de partes (antes, só as 100 primeiras; o resto era reenviado).
+- [x] Upload: queda longa de internet não encerra o envio; nova tentativa automática a cada 30 s.
+- [x] Upload: conclusão com prazo de 120 s e repetição segura; pausa durante o preparo da parte não deixa tarefa presa.
+- [x] ZIP64: retomada por `Range` no byte exato, pausa por sessão encerrada e aviso de disco cheio.
+- [x] Publicação: o site deixa de servir documentos internos, testes, migrações e configuração do Worker.
+- [x] Portfólio: `evento.webp` estava truncado e o cartão "Presença" aparecia vazio; há um fundo abstrato provisório.
+- [x] Retrato: 1,98 MB para 66 KB. Página 404 própria, link de privacidade no rodapé, teclado e leitor de tela nos cartões.
+- [x] CI: testes de navegador, transferências reais locais e detecção de imagem truncada.
+
+Precisa de autorização separada (banco de produção, já aplicada e testada em homologação):
+
+- [ ] `supabase/migrations/20261221233000_stoski_delivery_upload_window_and_pin_reset.sql`: prazo do envio de 24 h para 72 h e contador de PIN zerado no acerto.
+- [ ] `supabase/migrations/20261222003000_stoski_delivery_retention_and_cleanup.sql`: libera envios de entregas encerradas, evita fila travada por falhas e cria a retenção de metadados, **desligada**. Aplicar depois da anterior.
+- [ ] Decidir em quantos dias apagar nome, e-mail e links de entregas encerradas (sugestão: 30) e só então ligar `metadata_grace_days`.
+
+Precisa do Henrique ou do Lucas:
+
+- [ ] Google Auth Platform (opcional para o lançamento, afeta os outros sistemas InfoTech): preencher página inicial `https://infotech-io.com.br`, política `https://infotech-io.com.br/privacidade/`, domínio autorizado `infotech-io.com.br` e publicar. Não enviar logotipo, para não exigir verificação.
+- [ ] **Antes de divulgar comercialmente:** trocar ou retirar os três vídeos do portfólio, que são de terceiros: "Histórias a dois" (Kayode Fabunmi), "Presença" (festival Brutal Assault) e "Movimento" (Blender Studio). O filme em destaque é do canal Stoski films. Falta também uma imagem real de evento.
+- [ ] Seletor nativo de salvamento do ZIP em Chrome e Edge reais (exige clique humano).
+- [ ] Revisar os títulos da página Serviços: hoje "Completão / Vídeo na íntegra / Completo.".
+
+Melhorias futuras, sem vulnerabilidade comprovada:
+
+- [ ] Cada trecho reproduzido grava uma linha de auditoria; agrupar no Worker para poupar o banco gratuito.
+- [ ] A regra de ciclo de vida `filmes/` do R2 de produção não cobre os arquivos atuais (`delivery/v1/`). A exclusão depende só do cron. Não trocar o prefixo por `delivery/v1/`: a regra conta a idade do arquivo e apagaria filmes de entregas prorrogadas. Remover a regra antiga e usar a consulta de vigilância abaixo.
+- [ ] Remover o Worker de teste `stoski-r2-test-20261218-a7f4` e encerrar os PRs antigos 7 e 9, se não forem mais usados.
+
+## Revisão das migrações
+
+| Ponto | Conclusão |
+| --- | --- |
+| PIN simultâneo | A linha do link é travada durante a verificação. 40 palpites ao mesmo tempo contam exatamente 5 e bloqueiam |
+| Bloqueio | Continua definitivo após 5 erros seguidos; o PIN certo não o desfaz |
+| Risco aceito | Quem tem o link, mas não o PIN, ganha até 4 palpites a cada acerto do cliente. Com 100 acertos, são 400 em 1 milhão: 0,04%. PIN de 8 números reduz a 0,0004% |
+| 72 h | Um envio abandonado reserva cota por até 3 dias. Encerrar a entrega ou descartar o envio libera antes |
+| Trava no banco | As alterações de tabela são rápidas (sem reescrever linhas), mas aplicar fora de um envio em andamento |
+| Permissões | Só `service_role` executa as funções; a retenção não é acessível pelo site |
+
+Consulta de vigilância, somente leitura; o normal é zero nas duas colunas:
+
+```sql
+select count(*) filter (where e.expires_at < now() - interval '3 hours') as filmes_vencidos_nao_apagados,
+       count(*) filter (where f.state <> 'ready' and f.expires_at < now() - interval '3 hours') as envios_presos
+from public.stoski_delivery_files f join public.stoski_delivery_events e on e.id = f.event_id;
+```
+
+## Plano de rollback
+
+Roteiro completo, critérios e ordem em `docs/PUBLICACAO.md`. Resumo:
+
+1. Site: `git revert -m 1 <merge>` na `main`; o GitHub Pages republica em poucos minutos. Não há mudança de contrato com o Worker, então a versão anterior volta a funcionar sem outro ajuste.
+2. Banco (se a migração for aplicada): scripts testados em `supabase/rollback/`. Aplicá-las não apaga nada. Depois de ligar a retenção, os metadados já apagados não voltam.
+3. Worker: não foi alterado. Produção segue na versão `c31eea47`.

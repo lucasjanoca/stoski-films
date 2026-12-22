@@ -59,8 +59,13 @@ function footer(count,centralSize,centralOffset,zip64Offset) {
  * Grava ZIP64 diretamente no destino. open(file,signal) retorna ReadableStream<Uint8Array>.
  * write(chunk) deve aguardar efetivamente a gravação para aplicar backpressure.
  * O chamador fecha o destino apenas após sucesso e aborta o arquivo em qualquer erro.
+ *
+ * Retomada (opcional): se a leitura de um original cair, recover(error,{file,offset,attempt,signal}) decide.
+ * Resolver = reabrir com open(file,signal,offset) a partir do byte exato já gravado; rejeitar = desistir.
+ * O CRC continua de onde parou, então o ZIP final é idêntico ao de um download sem falhas.
+ * Falhas de gravação (disco cheio) e tamanho divergente nunca são retomadas.
  */
-export async function writeZip64(files,{open,write,signal,onProgress=()=>{}}) {
+export async function writeZip64(files,{open,write,signal,recover,onProgress=()=>{}}) {
   if(!isZip64Eligible(files)) throw new RangeError('Coleção inválida ou acima do limite.');
   if(typeof open!=='function'||typeof write!=='function')throw new TypeError('Destino inválido.');
   const abort=()=>{if(signal?.aborted)throw signal.reason??new DOMException('Cancelado','AbortError');};
@@ -70,35 +75,47 @@ export async function writeZip64(files,{open,write,signal,onProgress=()=>{}}) {
   for(const [index,file] of files.entries()) {
     abort();
     const name=filename(file.filename,index), start=offset;
-    // Autoriza cada original através do mesmo endpoint individual; a fonte deve ser um stream.
-    const stream=await open(file,signal);
-    if(!stream||typeof stream.getReader!=='function')throw new Error('Original indisponível.');
-    const reader=stream.getReader();
-    let crc=0xffffffff, seen=0, complete=false;
-    const cancel=()=>{void reader.cancel(signal?.reason).catch(()=>{});};
-    signal?.addEventListener('abort',cancel,{once:true});
-    try {
+    let crc=0xffffffff, seen=0, attempt=0, started=false;
+    while(seen<file.size||!started) {
       abort();
-      for(const piece of localHeader(name,file.size))await put(piece);
-      while(true) {
-        abort();
-        const {done,value}=await reader.read();
-        abort();
-        if(done)break;
-        if(!(value instanceof Uint8Array))throw new TypeError('Resposta de mídia inválida.');
-        seen+=value.byteLength;
-        if(seen>file.size)throw new Error('O tamanho do original não corresponde à entrega.');
-        crc=crcUpdate(crc,value);
-        await put(value);
-        downloaded+=value.byteLength;
-        onProgress({downloaded,total,index:index+1,count:files.length});
+      let reader=null, failure=null, ended=false;
+      const cancel=()=>{void reader?.cancel(signal?.reason).catch(()=>{});};
+      try {
+        // Autoriza cada original através do mesmo endpoint individual; a fonte deve ser um stream.
+        try {
+          const stream=await open(file,signal,seen);
+          if(!stream||typeof stream.getReader!=='function')throw new Error('Original indisponível.');
+          reader=stream.getReader();
+        } catch(error) {abort();failure=error;}
+        if(reader) {
+          signal?.addEventListener('abort',cancel,{once:true});
+          abort();
+          if(!started){for(const piece of localHeader(name,file.size))await put(piece);started=true;}
+          while(true) {
+            abort();
+            let result;
+            try {result=await reader.read();} catch(error) {abort();failure=error;break;}
+            abort();
+            if(result.done){ended=true;break;}
+            const value=result.value;
+            if(!(value instanceof Uint8Array))throw new TypeError('Resposta de mídia inválida.');
+            if(seen+value.byteLength>file.size)throw new Error('O tamanho do original não corresponde à entrega.');
+            crc=crcUpdate(crc,value);
+            await put(value);
+            seen+=value.byteLength;downloaded+=value.byteLength;
+            if(value.byteLength)attempt=0;
+            onProgress({downloaded,total,index:index+1,count:files.length});
+          }
+          if(ended&&seen<file.size)failure=new Error('O original foi interrompido antes de estar completo.');
+        }
+      } finally {
+        signal?.removeEventListener('abort',cancel);
+        if(reader){if(!ended)await reader.cancel().catch(()=>{});reader.releaseLock();}
       }
-      if(seen!==file.size)throw new Error('O original foi interrompido antes de estar completo.');
-      complete=true;
-    } finally {
-      signal?.removeEventListener('abort',cancel);
-      if(!complete)await reader.cancel().catch(()=>{});
-      reader.releaseLock();
+      if(failure) {
+        if(!recover)throw failure;
+        await recover(failure,{file,offset:seen,attempt:++attempt,signal});
+      }
     }
     crc=(crc^0xffffffff)>>>0;
     await put(descriptor(crc,file.size));

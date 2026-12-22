@@ -82,3 +82,27 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,out]); 
  }finally{try{fs.closeSync(fd)}catch{}fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('interrupted source resumes at the exact byte and yields an identical ZIP',async()=>{
+ const data=new Uint8Array(5000).map((_,i)=>i*7),files=[file('a',5000),file('b',a.length)];
+ const collect=async options=>{const out=[];await writeZip64(files,{write:async c=>{out.push(Buffer.from(c));},...options});return Buffer.concat(out);};
+ const clean=await collect({open:async f=>stream(f.id==='a'?data:a)});
+ const offsets=[];let drops=0;
+ const resumed=await collect({
+   open:async(f,_s,offset)=>{
+     if(f.id==='b')return stream(a);
+     offsets.push(offset);
+     if(offset>=3000)return stream(data.subarray(offset));
+     let sent=false;
+     return new ReadableStream({pull(c){if(sent)c.error(new TypeError('network'));else{sent=true;c.enqueue(data.subarray(offset,offset+1000));}}});
+   },
+   recover:async()=>{drops++;}
+ });
+ assert.deepEqual(offsets,[0,1000,2000,3000]);assert.equal(drops,3);assert(clean.equals(resumed));
+});
+test('disk failure is never retried; giving up propagates the error',async()=>{
+ let recovered=0;
+ await assert.rejects(()=>writeZip64([file('a',a.length)],{open:async()=>stream(a),recover:async()=>{recovered++;},write:async()=>{throw new DOMException('cheio','QuotaExceededError');}}),{name:'QuotaExceededError'});
+ assert.equal(recovered,0);
+ await assert.rejects(()=>writeZip64([file('a',a.length)],{open:async()=>{throw new Error('revogado');},recover:async e=>{throw e;},write:async()=>{}}),/revogado/);
+});

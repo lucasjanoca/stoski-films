@@ -2,7 +2,7 @@
    Paleta e tipografia espelham css/styles.css do site para manter a identidade. */
 :root{
   --bg:#090909;--bg-2:#101010;--bg-3:#161514;--bg-4:#1d1b18;
-  --ivory:#f3f0e9;--ivory-2:#e9e3d8;--text:#f7f4ee;--muted:#a8a39a;--dim:#77726b;
+  --ivory:#f3f0e9;--ivory-2:#e9e3d8;--text:#f7f4ee;--muted:#a8a39a;--dim:#8a847c;
   --line:rgba(255,255,255,.12);--line-soft:rgba(255,255,255,.07);
   --gold:#c7a66b;--gold-light:#e0c58f;--gold-deep:#8f6b38;--gold-glow:rgba(199,166,107,.14);
   --ok:#9fbf8f;--warn:#e0b25c;--danger:#e07a6b;--danger-deep:#7a2e25;

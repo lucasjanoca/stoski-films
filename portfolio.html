@@ -31,8 +31,8 @@
   <link rel="preconnect" href="https://i.ytimg.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="css/styles.css?v=20261103-mobile">
-  <link rel="stylesheet" href="css/extra.css?v=20261103-mobile">
-  <link rel="stylesheet" href="css/polish.css?v=20261130-service-links">
+  <link rel="stylesheet" href="css/extra.css?v=20261221-final">
+  <link rel="stylesheet" href="css/polish.css?v=20261221-final">
   <link rel="stylesheet" href="css/logo.css?v=20261104-svg-sf">
 
   <script type="application/ld+json">
@@ -105,17 +105,17 @@
 
       <div class="work-filters" role="group" aria-label="Filtrar projetos por tipo"><button type="button" class="work-filter" data-work-filter="todos" aria-pressed="true">Todos</button><button type="button" class="work-filter" data-work-filter="casamentos" aria-pressed="false">Casamentos</button><button type="button" class="work-filter" data-work-filter="eventos" aria-pressed="false">Eventos</button><button type="button" class="work-filter" data-work-filter="comerciais" aria-pressed="false">Marcas & reels</button></div>
       <div class="work-grid">
-        <article class="work-card work-card-large reveal" tabindex="0" role="button" data-project="1" aria-label="Abrir história: Histórias a dois">
+        <article class="work-card work-card-large reveal" data-project="1">
           <div class="media-placeholder media-wedding"><img class="work-image" src="assets/media/hero-casamento.webp" alt="Cena de casamento em produção audiovisual da Stoski Films" loading="lazy" decoding="async"><span>01</span></div>
-          <div class="work-meta"><p data-project-field="category">Filme de casamento</p><h3 data-project-field="title">Histórias a dois</h3><span data-project-field="subtitle">Casamentos · Love stories</span><b class="work-open">Ver história ↗</b></div>
+          <div class="work-meta"><p data-project-field="category">Filme de casamento</p><h3 data-project-field="title">Histórias a dois</h3><span data-project-field="subtitle">Casamentos · Love stories</span><button type="button" class="work-open" aria-label="Ver história: Histórias a dois">Ver história <span aria-hidden="true">↗</span></button></div>
         </article>
-        <article class="work-card reveal" tabindex="0" role="button" data-project="2" aria-label="Abrir história: Presença">
-          <div class="media-placeholder media-portrait"><img class="work-image" src="assets/media/evento.webp" alt="Cena de evento em produção audiovisual" loading="lazy" decoding="async"><span>02</span></div>
-          <div class="work-meta"><p data-project-field="category">Eventos</p><h3 data-project-field="title">Presença</h3><span data-project-field="subtitle">Eventos · Celebrações</span><b class="work-open">Ver história ↗</b></div>
+        <article class="work-card reveal" data-project="2">
+          <div class="media-placeholder media-portrait"><img class="work-image" src="assets/media/evento.webp" alt="" loading="lazy" decoding="async"><span>02</span></div>
+          <div class="work-meta"><p data-project-field="category">Eventos</p><h3 data-project-field="title">Presença</h3><span data-project-field="subtitle">Eventos · Celebrações</span><button type="button" class="work-open" aria-label="Ver história: Presença">Ver história <span aria-hidden="true">↗</span></button></div>
         </article>
-        <article class="work-card reveal" tabindex="0" role="button" data-project="3" aria-label="Abrir história: Movimento">
+        <article class="work-card reveal" data-project="3">
           <div class="media-placeholder media-story"><img class="work-image" src="assets/logo-mark.svg?v=20261104-svg-sf" alt="Marca Stoski Films representando conteúdo audiovisual" loading="lazy" decoding="async"><span>03</span></div>
-          <div class="work-meta"><p data-project-field="category">Reels & comercial</p><h3 data-project-field="title">Movimento</h3><span data-project-field="subtitle">Marcas · Conteúdo vertical</span><b class="work-open">Ver história ↗</b></div>
+          <div class="work-meta"><p data-project-field="category">Reels & comercial</p><h3 data-project-field="title">Movimento</h3><span data-project-field="subtitle">Marcas · Conteúdo vertical</span><button type="button" class="work-open" aria-label="Ver história: Movimento">Ver história <span aria-hidden="true">↗</span></button></div>
         </article>
       </div>
     </section>
@@ -159,7 +159,7 @@
 
   <footer class="site-footer">
     <div class="footer-brand"><img class="footer-logo" src="assets/stoski-logo.svg?v=20261104-svg-sf" alt="Stoski Films" width="684" height="177"><span>Cerquilho · São Paulo</span></div>
-    <div class="footer-links"><a href="index.html">Início</a><a href="portfolio.html">Portfólio</a><a href="servicos.html">Serviços</a><a href="contato.html">Contato</a><a href="https://api.whatsapp.com/send?phone=5515997411289" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a><a href="https://www.instagram.com/stoski_films/" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div>
+    <div class="footer-links"><a href="index.html">Início</a><a href="portfolio.html">Portfólio</a><a href="servicos.html">Serviços</a><a href="contato.html">Contato</a><a href="https://api.whatsapp.com/send?phone=5515997411289" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a><a href="https://www.instagram.com/stoski_films/" target="_blank" rel="noopener noreferrer">Instagram ↗</a><a href="https://infotech-io.com.br/privacidade/" target="_blank" rel="noopener noreferrer">Privacidade ↗</a></div>
     <div class="footer-bottom"><span>© <span id="year"></span> Stoski Films.</span><span class="credit">Site por <a href="https://infotech-io.com.br" target="_blank" rel="noopener noreferrer">InfoTech.io</a></span></div>
   </footer>
 
@@ -168,7 +168,7 @@
   </a>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
-  <script src="js/cms.js?v=20261220-catalog" defer></script>
-  <script src="js/main.js?v=20261220-catalog" defer></script>
+  <script src="js/cms.js?v=20261221-final" defer></script>
+  <script src="js/main.js?v=20261221-final" defer></script>
 </body>
 </html>
