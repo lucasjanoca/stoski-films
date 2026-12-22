@@ -185,3 +185,9 @@ Uma entrega sintética isolada, no painel real com login Google e autenticador (
 | Reativar pelo painel | acesso volta |
 | Revogar | 401 imediato, link inutilizado |
 | 29 dias e 21 horas (transação desfeita) | não entra na exclusão; tentativa forçada recusada pelo banco |
+| 30 dias completos, cron de 05:17 UTC | 2 arquivos (12,7 MB) removidos e confirmados na primeira tentativa; Worker sem erro; no R2 restou só o arquivo vigente |
+| Painel novo após o merge do PR #16 (`413597a`) | arquivos servidos com hash idêntico ao testado, sem erro no console; retenção, exclusão e entrega vigente corretas |
+| Reativar pelo painel novo | confirmação, nova data e criação de link |
+| Limpeza | cinco entregas fictícias apagadas; entrega vigente preservada |
+
+CI do PR #16 aprovado no commit `545aee2`. ZIP não repetido nesta entrega: valem os testes de 22/12 da publicação anterior e os de navegador, sem mudança nesse código.

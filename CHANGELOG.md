@@ -4,7 +4,7 @@
 
 | Parte | Em produção |
 | --- | --- |
-| Site e painel | `main` após o merge de `feat/retencao-30-dias-20261222` |
+| Site e painel | commit `413597a` (PR #16), publicado em 22/12/2026 05:18 UTC |
 | Worker `stoski-films-delivery` | versão `7e1bfad6-c7c3-4715-96c4-f137f330580a`, publicada em 22/12/2026 05:00 UTC |
 | Banco (InfoTech Identity) | migração `20261222050000_stoski_delivery_retention_30_days` |
 
