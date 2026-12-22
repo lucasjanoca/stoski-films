@@ -206,3 +206,7 @@ Executado em Windows real (GitHub Actions, PowerShell 5.1.26100, PostgreSQL 17.1
 | Restauração em banco isolado | aprovada; nenhum dado de outro sistema na cópia |
 | Senha errada, arquivo adulterado, banco ocupado, destino Supabase | recusados |
 | Banco fora do ar | falha registrada, aviso na tela, cópias boas preservadas |
+
+## Originais múltiplos e cancelamento de envio — 22/12/2026
+
+Defeitos achados na validação feita com o Codex e reproduzidos de forma independente: os 4 testes novos (3 de navegador, 1 de Node) falham na versão publicada `9ab27ab` e passam com a correção. API e R2 simulados.

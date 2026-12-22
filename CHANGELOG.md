@@ -1,8 +1,10 @@
 # Histórico de versões
 
-## Depois da 1.0.0 — ferramentas internas
+## Depois da 1.0.0
 
-- Backup do Windows: só agenda se o primeiro backup der certo, instala apenas o cliente do PostgreSQL e mostra na tela as falhas da rotina. Teste automático em Windows (`supabase/tests/backup-windows.ps1`). Site, painel, Worker e banco não mudam.
+- Sala do cliente: filme com mais de um original passa a mostrar um botão para cada arquivo (antes, sem ZIP no navegador, só o último aparecia), e uma versão em processamento não esconde mais a que já está pronta.
+- Painel: cancelar ou descartar um envio só some da lista quando o servidor confirma; em falha, dá para tentar de novo.
+- Backup do Windows: só agenda se o primeiro backup der certo, instala apenas o cliente do PostgreSQL e mostra na tela as falhas da rotina. Teste automático em Windows (`supabase/tests/backup-windows.ps1`). Worker e banco não mudam.
 
 ## 1.0.0 — 22/12/2026 — versão comercial
 
