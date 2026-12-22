@@ -1,0 +1,2 @@
+supabase/backup/windows/*.cmd text eol=crlf
+supabase/backup/windows/*.ps1 text eol=crlf

@@ -1,11 +1,18 @@
 # Copia semanal da Stoski Films: banco, funcoes, codigo publicado, Worker e inventario do R2.
 # NAO copia os videos: isso contrariaria a exclusao definitiva apos os 30 dias. O Henrique guarda os originais.
-param([string]$Config = (Join-Path $PSScriptRoot 'config.clixml'))
+param([string]$Config = (Join-Path $PSScriptRoot 'config.clixml'), [switch]$Agendado)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Import-Module (Join-Path $PSScriptRoot 'Comum.psm1') -Force
-$cfg = Import-Clixml -LiteralPath $Config
+try { $cfg = Import-Clixml -LiteralPath $Config }
+catch { # sem configuracao nao ha pasta de destino: avisa ao lado do script
+  $aviso = Join-Path $PSScriptRoot 'FALHA.txt'
+  Set-Content -LiteralPath $aviso -Value "$(Get-Date -Format 'dd/MM/yyyy HH:mm') Backup da Stoski nao rodou: configuracao ausente ou de outro usuario. Execute 1-INSTALAR.cmd." -Encoding UTF8
+  Write-Host (Get-Content -LiteralPath $aviso)
+  if ($Agendado) { Start-Process notepad.exe -ArgumentList "`"$aviso`"" }
+  exit 1
+}
 $hora = Get-Date
 $nome = 'stoski-' + $hora.ToString('yyyy-MM-dd_HHmmss')
 $registro = Join-Path $cfg.Destino 'registro.log'
@@ -73,10 +80,13 @@ try {
   foreach ($a in $avisos) { Log "AVISO $a" }
   Log ("SUCESSO {0}.7z ({1:N0} KB)" -f $nome, ((Get-Item -LiteralPath $final).Length / 1KB))
   Set-Content -LiteralPath (Join-Path $cfg.Destino 'ULTIMO-RESULTADO.txt') -Value "SUCESSO em $($hora.ToString('dd/MM/yyyy HH:mm')): $nome.7z" -Encoding UTF8
+  $global:LASTEXITCODE = 0
 }
 catch {
   Log "FALHA $($_.Exception.Message)"
   Set-Content -LiteralPath (Join-Path $cfg.Destino 'ULTIMO-RESULTADO.txt') -Value "FALHA em $($hora.ToString('dd/MM/yyyy HH:mm')). Veja registro.log" -Encoding UTF8
+  # Falha no agendamento abre o registro na tela, para nao passar despercebida.
+  if ($Agendado) { try { Start-Process notepad.exe -ArgumentList "`"$registro`"" } catch { Write-Host 'Aviso na tela indisponivel.' } }
   Get-ChildItem -LiteralPath $cfg.Destino -Filter '*.parcial' -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
   exit 1
 }

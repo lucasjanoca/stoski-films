@@ -1,0 +1,36 @@
+name: Backup Windows
+on:
+  push:
+    branches: ["fix/backup-*"]
+    paths: ["supabase/backup/windows/**", "supabase/tests/backup-windows.ps1", ".github/workflows/backup-windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, back up, restore and break it
+        shell: powershell
+        run: .\supabase\tests\backup-windows.ps1
+  ferramentas:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL client only, without a server
+        shell: powershell
+        run: |
+          Get-Service postgresql* | ForEach-Object { Stop-Service $_ -Force -ErrorAction SilentlyContinue; sc.exe delete $_.Name | Out-Null }
+          Remove-Item "$env:ProgramFiles\PostgreSQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item 'HKLM:\SOFTWARE\PostgreSQL*' -Recurse -Force -ErrorAction SilentlyContinue
+          $l = Select-String -Path supabase\backup\windows\Instalar-Backup.ps1 -Pattern "'--override', '([^']+)'"
+          $a = $l.Matches[0].Groups[1].Value
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget ausente' }
+          winget install --id PostgreSQL.PostgreSQL.17 -e --source winget --accept-package-agreements --accept-source-agreements --override $a
+          Import-Module .\supabase\backup\windows\Comum.psm1
+          foreach ($p in 'pg_dump','psql','pg_restore') { $x = Find-Programa $p; if (-not $x) { throw "falta $p" }; & $x --version }
+          if (Get-Service postgresql* -ErrorAction SilentlyContinue) { throw 'instalou um servidor' }
+          "cliente instalado sem servidor"
