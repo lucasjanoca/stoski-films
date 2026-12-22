@@ -36,6 +36,23 @@ export const pendingStore = {
   }
 };
 
+// Uma falha de rede não confirma que a reserva e as partes foram descartadas.
+export async function discardUpload(api, uploadId) {
+  const path = '/admin/uploads/' + encodeURIComponent(uploadId);
+  try {
+    const result = await api.post(path + '/abort', {});
+    if (result?.aborted === false) return false;
+  } catch (error) {
+    if (error.status === 409 && error.serverCode === 'upload_state') {
+      // A aba pode ter fechado após a conclusão. Confirmar sem apagar o arquivo pronto.
+      const upload = await api.get(path).catch(() => null);
+      if (upload?.status !== 'ready' || (upload.upload_id != null && String(upload.upload_id) !== String(uploadId))) return false;
+    } else if (error.status !== 404 || error.serverCode !== 'not_found') return false;
+  }
+  pendingStore.remove(uploadId);
+  return true;
+}
+
 /* ---------- PUT de uma parte com progresso (XHR, pois fetch não expõe progresso de envio) ---------- */
 
 export class PartError extends Error {
@@ -98,7 +115,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Eventos (CustomEvent 'change'): detail = snapshot().
- * Estados: idle · checking · uploading · paused · offline · completing · completed · canceled · error
+ * Estados: idle · checking · uploading · paused · offline · completing · completed · canceling · cancel_failed · canceled · error
  */
 export class MultipartUpload extends EventTarget {
   constructor({ api, file, eventId, kind, title, filmId = null, resume = null, putPart = xhrPut, concurrency = UPLOAD.concurrency }) {
@@ -167,17 +184,18 @@ export class MultipartUpload extends EventTarget {
   }
 
   async start() {
-    if (['uploading', 'checking', 'completing', 'completed', 'canceled'].includes(this.state)) return;
+    if (!['idle', 'paused', 'offline', 'error'].includes(this.state)) return;
     this._set('checking');
     try {
       if (this.uploadId) {
         const status = await this.api.get('/admin/uploads/' + encodeURIComponent(this.uploadId));
+        if (this.state !== 'checking') return;
         if (status.status && status.status !== 'in_progress') throw Object.assign(new Error('upload_closed'), { code: 'upload_closed' });
         this.partSize = Number(status.part_size_bytes) || this.partSize;
         await this._loadServerParts(status);
-        if (this.state === 'canceled') return;
+        if (this.state !== 'checking') return;
       } else {
-        const init = await this.api.post('/admin/uploads/init', {
+        this._initializing = this.api.post('/admin/uploads/init', {
           event_id: this.eventId,
           filename: this.file.name,
           size_bytes: this.file.size,
@@ -187,13 +205,10 @@ export class MultipartUpload extends EventTarget {
           film_id: this.filmId || undefined,
           last_modified: this.file.lastModified || undefined
         });
+        const init = await this._initializing;
         if (!init?.upload_id) throw new PartError('invalid_response');
         this.uploadId = String(init.upload_id);
         this.partSize = Number(init.part_size_bytes);
-      }
-      if (this.state === 'canceled') {
-        await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/abort', {}).catch(() => {});
-        return;
       }
       if (!Number.isSafeInteger(this.partSize) || this.partSize < 5 * 1024 * 1024) throw Object.assign(new Error('invalid_part_size'), { code: 'invalid_part_size' });
       this.partCount = Math.ceil(this.file.size / this.partSize);
@@ -201,10 +216,11 @@ export class MultipartUpload extends EventTarget {
         uploadId: this.uploadId, eventId: this.eventId, kind: this.kind, title: this.title, filmId: this.filmId,
         name: this.file.name, size: this.file.size, fingerprint: fingerprint(this.file), partSize: this.partSize, createdAt: Date.now()
       });
+      if (this.state !== 'checking') return; // cancel() aguardou o identificador da reserva
       if (FEATURES.sendCrc32 && !this.crc32) this._computeCrc();
       await this._run();
     } catch (error) {
-      if (this.state === 'canceled') return;
+      if (!['checking', 'uploading', 'completing'].includes(this.state)) return;
       this._fail(error);
     }
   }
@@ -226,7 +242,7 @@ export class MultipartUpload extends EventTarget {
         }
       }
       const next = Number(page.nextAfter) || 0;
-      if (!parts.length || next <= marker || this.done.size >= total || this.state === 'canceled') return;
+      if (!parts.length || next <= marker || this.done.size >= total || this.state !== 'checking') return;
       marker = next;
       page = await this.api.get('/admin/uploads/' + encodeURIComponent(this.uploadId) + '?after=' + marker);
     }
@@ -379,23 +395,26 @@ export class MultipartUpload extends EventTarget {
     if (!['paused', 'offline', 'error'].includes(this.state)) return;
     if (this.uploadId && this.partCount) {
       this.error = null;
-      this._run().catch(error => { if (this.state !== 'canceled' && this.state !== 'paused') this._fail(error); });
+      this._run().catch(error => { if (['uploading', 'completing'].includes(this.state)) this._fail(error); });
     } else {
       this.start();
     }
   }
 
   async cancel() {
-    if (['completed', 'canceled', 'completing'].includes(this.state)) return;
-    this.state = 'canceled';
+    if (['completed', 'canceled', 'completing', 'canceling'].includes(this.state)) return false;
+    this.state = 'canceling';
     for (const { controller } of this.inflight.values()) controller.abort();
     this.inflight.clear();
     this._emit();
-    if (this.uploadId) {
-      try { await this.api.post('/admin/uploads/' + encodeURIComponent(this.uploadId) + '/abort', {}); } catch (_) { /* o ciclo de vida do R2 remove partes órfãs */ }
-      pendingStore.remove(this.uploadId);
-    }
     this._cleanup();
+    if (!this.uploadId && this._initializing) await this._initializing.catch(() => {});
+    if (this.uploadId && !await discardUpload(this.api, this.uploadId)) {
+      this._set('cancel_failed', 'cancel_failed');
+      return false;
+    }
+    this._set('canceled');
+    return true;
   }
 
   _fail(error) {
@@ -413,6 +432,7 @@ export class MultipartUpload extends EventTarget {
 }
 
 export const UPLOAD_ERRORS = {
+  cancel_failed: 'O servidor não confirmou o cancelamento. Confira a conexão e tente cancelar novamente.',
   etag_not_exposed: 'O armazenamento não expôs o cabeçalho ETag (configuração CORS do R2). Avise o suporte técnico.',
   upload_closed: 'Este envio já foi finalizado ou cancelado no servidor. Inicie um novo envio.',
   invalid_response: 'O servidor não confirmou o início do envio. Tente novamente.',

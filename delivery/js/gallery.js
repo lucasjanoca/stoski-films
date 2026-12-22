@@ -93,6 +93,12 @@ function show(view) {
 }
 
 function showMessage(key) {
+  if (document.body.dataset.view === 'gallery') {
+    clearTimeout(expiryTimer);
+    stopPlayer();
+    activeArchive?.abort(new DOMException('Sala encerrada', 'AbortError'));
+    $('#confirm-dialog').close('cancel');
+  }
   const state = STATES[key] || STATES.error;
   $('#message-kicker').textContent = state.kicker;
   $('#message-title').textContent = state.title;
@@ -158,6 +164,7 @@ async function submitPin(event) {
   const input = $('#pin-input');
   const errorEl = $('#pin-error');
   const button = event.submitter || $('#pin-form button[type="submit"]');
+  if (button.disabled) return;
   const pin = input.value.replace(/\D/g, '');
   input.value = pin;
   if (!/^\d{6,12}$/.test(pin)) {
@@ -175,6 +182,8 @@ async function submitPin(event) {
     show('loading');
     await loadGallery();
   } catch (error) {
+    // Depois da validação, a tela de PIN já está oculta. Permita repetir só a abertura da sala.
+    if (document.body.dataset.view !== 'pin') return showMessage(stateForError(error));
     if (error.code === 'pin_invalid') {
       const left = error.details?.attempts_remaining;
       errorEl.textContent = 'PIN incorreto.' + (Number.isFinite(left) ? ` ${plural(left, 'tentativa restante', 'tentativas restantes')}.` : ' Confira e tente novamente. Após 5 erros este link é bloqueado; nesse caso, peça um novo à Stoski Films.');
@@ -219,20 +228,22 @@ export function normalizeGallery(data = {}) {
       order: Number.isFinite(film.order) ? film.order : index,
       poster: film.poster_url || '',
       web: normalizeFile(film.web),
-      original: normalizeFile(film.original)
+      originals: [normalizeFile(film.original)].filter(file => file?.available)
     }));
   } else if (Array.isArray(data.files)) {
     const groups = new Map();
     data.files.forEach((file, index) => {
       const key = String(file.film_id ?? file.title ?? file.id);
       if (!groups.has(key)) {
-        groups.set(key, { id: key, title: file.title || `Filme ${groups.size + 1}`, subtitle: file.description || '', duration: 0, order: file.order ?? index, poster: '', web: null, original: null });
+        groups.set(key, { id: key, title: file.title || `Filme ${groups.size + 1}`, subtitle: file.description || '', duration: 0, order: file.order ?? index, poster: '', web: null, originals: [] });
       }
       const film = groups.get(key);
       film.duration = film.duration || Number(file.duration_seconds) || 0;
       film.poster = film.poster || file.poster_url || '';
-      if (file.kind === 'web') film.web = normalizeFile(file);
-      else film.original = normalizeFile(file);
+      const media = normalizeFile(file);
+      if (file.kind === 'web') {
+        if (media?.available || !film.web) film.web = media;
+      } else if (media?.available) film.originals.push(media);
     });
     films = [...groups.values()];
   }
@@ -240,7 +251,7 @@ export function normalizeGallery(data = {}) {
   const archive = data.archive || {};
   const originals = Array.isArray(data.files)
     ? data.files.filter(file => file.kind === 'original').map(normalizeFile).filter(file => file?.available)
-    : films.map(film => film.original).filter(file => file?.available);
+    : films.flatMap(film => film.originals);
   const originalBytes = originals.reduce((sum, file) => sum + file.size, 0);
   const completeArchive = Number(archive.file_count) === originals.length &&
     Number(archive.size_bytes) === originalBytes && isZip64Eligible(originals);
@@ -257,8 +268,8 @@ export function normalizeGallery(data = {}) {
     films,
     archive: {
       enabled: archive.enabled === true,
-      size: Number(archive.size_bytes) || films.reduce((sum, f) => sum + (f.original?.size || 0), 0),
-      count: Number(archive.file_count) || films.filter(f => f.original).length,
+      size: Number(archive.size_bytes) || originalBytes,
+      count: Number(archive.file_count) || originals.length,
       localFiles: completeArchive ? originals : []
     },
     contact: safeContact(data.contact?.whatsapp_url)
@@ -339,8 +350,6 @@ function renderExpiry() {
   // Encerra a sala quando o prazo passar com a página aberta.
   const ms = parseDate(gallery.event.expiresAt).getTime() - Date.now();
   if (ms <= 0) {
-    stopPlayer();
-    activeArchive?.abort(new DOMException('Acesso expirado', 'AbortError'));
     showMessage('expired');
     return false;
   }
@@ -370,12 +379,13 @@ function renderReels() {
 
     const meta = [];
     if (film.duration) meta.push(formatDuration(film.duration));
-    if (film.original?.size) meta.push('Original ' + formatBytes(film.original.size));
+    if (film.originals.length > 1) meta.push(film.originals.length + ' originais');
+    else if (film.originals[0]?.size) meta.push('Original ' + formatBytes(film.originals[0].size));
     if (!canPlay) meta.push('Versão para tela em preparação');
 
     const actions = h('div', { class: 'reel-actions' },
       canPlay ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: () => selectFilm(film, { autoplay: true, scroll: true }) }, icon('play'), 'Assistir') : null,
-      downloadButton(film, 'btn-small'));
+      downloadButtons(film, 'btn-small'));
 
     list.append(h('li', { class: 'reel', dataset: { film: film.id } },
       poster,
@@ -388,20 +398,23 @@ function renderReels() {
   });
 }
 
-function downloadButton(film, extra = '') {
-  const original = film.original;
-  if (!original?.available) {
+function downloadButtons(film, extra = '') {
+  if (!film.originals.length) {
     return h('span', { class: 'btn btn-quiet ' + extra, 'aria-disabled': 'true' }, 'Original em preparação');
   }
-  const link = h('a', {
-    class: 'btn btn-primary ' + extra,
-    href: fileUrl(original.id, 'download'),
-    download: original.filename || '',
-    rel: 'noopener',
-    'aria-label': `Baixar original ${formatBytes(original.size)} · ${film.title}`
-  }, icon('download'), 'Baixar original', h('span', { class: 'btn-size' }, formatBytes(original.size)));
-  link.addEventListener('click', event => guardLargeDownload(event, link, original.size, film.title));
-  return link;
+  return film.originals.map((original, index) => {
+    const label = film.originals.length > 1 ? 'Baixar original ' + (index + 1) : 'Baixar original';
+    const link = h('a', {
+      class: 'btn btn-primary ' + extra,
+      href: fileUrl(original.id, 'download'),
+      download: original.filename || '',
+      title: original.filename || undefined,
+      rel: 'noopener',
+      'aria-label': `${label} ${formatBytes(original.size)} · ${film.title}`
+    }, icon('download'), label, h('span', { class: 'btn-size' }, formatBytes(original.size)));
+    link.addEventListener('click', event => guardLargeDownload(event, link, original.size, film.title));
+    return link;
+  });
 }
 
 /* ---------- Player ---------- */
@@ -416,7 +429,7 @@ function selectFilm(film, { autoplay = false, scroll = false } = {}) {
   $('#now-title').textContent = film.title;
   const meta = [film.subtitle, film.duration ? formatDuration(film.duration) : '', film.web?.available ? 'Versão otimizada para tela' : ''].filter(Boolean);
   $('#now-meta').textContent = meta.join(' · ');
-  setChildren($('#now-actions'), downloadButton(film));
+  setChildren($('#now-actions'), downloadButtons(film));
 
   stopPlayer();
   video.poster = film.poster || gallery.event.cover || '';
@@ -482,8 +495,6 @@ async function onVideoError() {
   } catch (error) {
     if (current !== failedFilm || !video.error || document.body.dataset.view !== 'gallery') return;
     if (error.code !== 'network_error' && error.code !== 'timeout') {
-      clearTimeout(expiryTimer);
-      stopPlayer();
       return showMessage(stateForError(error));
     }
   }
@@ -591,6 +602,7 @@ async function downloadLocalArchive(files, { button, cancel, proceed, status }) 
       suggestedName: 'stoski-filmes.zip',
       types: [{ description: 'Arquivo ZIP', accept: { 'application/zip': ['.zip'] } }]
     });
+    if (controller.signal.aborted) throw controller.signal.reason;
     writable = await handle.createWritable();
     cancel.hidden = false;
     status.textContent = 'Preparando a coleção…';
@@ -666,7 +678,7 @@ async function guardLargeDownload(event, link, size, what, always = false) {
     `Você está baixando ${what} (${formatBytes(size)}). Em celulares, o espaço livre e a conexão podem não ser suficientes. Recomendamos baixar em um computador.`,
     'Baixar mesmo assim'
   );
-  if (ok) { link.dataset.confirmed = 'true'; link.click(); }
+  if (ok && document.body.dataset.view === 'gallery') { link.dataset.confirmed = 'true'; link.click(); }
 }
 
 function confirmDialog(title, text, okLabel) {

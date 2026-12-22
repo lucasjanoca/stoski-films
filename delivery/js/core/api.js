@@ -92,6 +92,8 @@ export function createApi({ getToken, onUnauthorized, transport } = {}) {
         response.status,
         err.details || null
       );
+      // O código deduzido do HTTP não confirma a ausência de uma reserva no Worker.
+      apiError.serverCode = errorCode(response.status, err.code);
       if (response.status === 401 && onUnauthorized && !retried) {
         const again = await onUnauthorized(apiError);
         if (again) return request(method, originalPath, { body, signal, timeout, retried: true });

@@ -191,3 +191,22 @@ Uma entrega sintética isolada, no painel real com login Google e autenticador (
 | Limpeza | cinco entregas fictícias apagadas; entrega vigente preservada |
 
 CI do PR #16 aprovado no commit `545aee2`. ZIP não repetido nesta entrega: valem os testes de 22/12 da publicação anterior e os de navegador, sem mudança nesse código.
+
+## Backup semanal em Windows — 22/12/2026
+
+Executado em Windows real (GitHub Actions, PowerShell 5.1.26100, PostgreSQL 17.12) contra um banco local descartável com TLS, pelo fluxo `Backup Windows` (execução 51063558902). Não é a instalação no computador do Lucas, que depende da senha do banco.
+
+| Verificação | Resultado |
+| --- | --- |
+| Instalar o cliente PostgreSQL pelo winget | `pg_dump`, `psql` e `pg_restore` presentes; nenhum servidor instalado |
+| Senha do banco errada | erro explicado e nada agendado |
+| Instalação completa | primeiro backup com sucesso; tarefa no domingo às 06:00, com execução posterior se o PC estava desligado |
+| Comando exato da tarefa agendada | gera outro backup |
+| Senhas e pastas | senhas ilegíveis na configuração; sem acesso de outros usuários comuns |
+| Restauração em banco isolado | aprovada; nenhum dado de outro sistema na cópia |
+| Senha errada, arquivo adulterado, banco ocupado, destino Supabase | recusados |
+| Banco fora do ar | falha registrada, aviso na tela, cópias boas preservadas |
+
+## Originais múltiplos e cancelamento de envio — 22/12/2026
+
+Defeitos achados na validação feita com o Codex e reproduzidos de forma independente: os 4 testes novos (3 de navegador, 1 de Node) falham na versão publicada `9ab27ab` e passam com a correção. API e R2 simulados.

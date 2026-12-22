@@ -9,14 +9,14 @@ Copia o banco da Stoski (sem os outros sistemas), funções, código público, W
 1. Extraia a pasta em um lugar fixo, por exemplo `Documentos\Backup-Stoski`.
 2. Tenha em mãos a **senha do banco** do projeto InfoTech Identity. Se não souber, não a redefina sem conferir: outros sistemas podem usá-la.
 3. Opcional: token da Cloudflare **só de leitura** (`Workers Scripts: Read` e `Workers R2 Storage: Read`).
-4. Abra o PowerShell na pasta e execute `powershell -ExecutionPolicy Bypass -File .\Instalar-Backup.ps1`.
+4. Dê dois cliques em `1-INSTALAR.cmd` e responda às perguntas.
 5. Guarde no gerenciador de senhas a senha que o instalador mostrar. Sem ela, os backups não abrem em outro computador.
 
-O instalador faz o primeiro backup e cria a tarefa `Backup Stoski Films`. Se o PC estiver desligado no domingo, ela roda quando você entrar no Windows.
+O instalador baixa só o que faltar (ferramentas de linha de comando do PostgreSQL e 7-Zip), faz o primeiro backup e, se ele der certo, cria a tarefa `Backup Stoski Films`. Se o PC estiver desligado no domingo, ela roda quando você entrar no Windows.
 
 ## Acompanhar
 
-Em `Documentos\BackupsStoski`: `ULTIMO-RESULTADO.txt` mostra SUCESSO ou FALHA; `registro.log` tem os detalhes. São mantidas as 12 cópias mais recentes; as anteriores só são apagadas depois de um backup bom. De tempos em tempos, copie a mais recente para outra mídia privada.
+Em `Documentos\BackupsStoski`: `ULTIMO-RESULTADO.txt` mostra SUCESSO ou FALHA; `registro.log` tem os detalhes. Se a rotina de domingo falhar, o registro abre na tela. São mantidas as 12 cópias mais recentes; as anteriores só são apagadas depois de um backup bom. De tempos em tempos, copie a mais recente para outra mídia privada.
 
 ## Conferir ou restaurar
 

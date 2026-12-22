@@ -11,7 +11,10 @@ foreach ($p in @(@('pg_dump','PostgreSQL.PostgreSQL.17','PostgreSQL 17'), @('7z'
   if (-not (Find-Programa $p[0])) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw "Instale $($p[2]) pelo site oficial e execute de novo." }
     Write-Host "Instalando $($p[2]) pelo winget..."
-    winget install --id $p[1] -e --accept-package-agreements --accept-source-agreements
+    $extra = @()
+    # So as ferramentas de linha de comando: nao instala nem deixa rodando um servidor de banco neste computador.
+    if ($p[0] -eq 'pg_dump') { $extra = @('--override', '--mode unattended --unattendedmodeui none --enable-components commandlinetools --disable-components server,pgAdmin,stackbuilder') }
+    winget install --id $p[1] -e --source winget --accept-package-agreements --accept-source-agreements @extra
     if (-not (Find-Programa $p[0])) { throw "$($p[2]) nao foi encontrado depois da instalacao. Feche o PowerShell, abra de novo e repita." }
   }
 }
@@ -48,9 +51,10 @@ Protect-Pasta $PSScriptRoot
 
 Write-Host '5/5 Primeiro backup' -ForegroundColor Cyan
 & (Join-Path $PSScriptRoot 'Backup-Stoski.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'O primeiro backup falhou; nada foi agendado. Corrija o erro mostrado acima (em geral, host ou senha) e execute de novo.' }
 
 if (-not $SemAgendamento) {
-  $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'Backup-Stoski.ps1')`"" -WorkingDirectory $PSScriptRoot
+  $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'Backup-Stoski.ps1')`" -Agendado" -WorkingDirectory $PSScriptRoot
   $quando = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 6am
   $opcoes = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 15) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
   $quem = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited

@@ -163,6 +163,26 @@ async function clientTests() {
     await close(page);
   });
 
+  await test('após validar o PIN, queda na galeria oferece nova tentativa sem repetir o PIN', async () => {
+    const page = await newPage();
+    let attempts = 0;
+    const calls = await clientApi(page, {
+      'POST /access/exchange': () => ok({ pinRequired: true }),
+      'POST /access/verify-pin': () => ok({}),
+      'GET /session': () => ok({ pinRequired: false }),
+      'GET /gallery': () => ++attempts === 1 ? 'abort' : ok(galleryFixture())
+    });
+    await page.goto(BASE + '/delivery/#t=' + TOKEN);
+    await page.fill('#pin-input', '100001');
+    await page.click('#pin-form button[type=submit]');
+    await page.waitForSelector('#pin-form button:enabled', { state: 'attached' });
+    eq(await page.getAttribute('body', 'data-state'), 'network', 'falha de rede visível');
+    await page.click('#message-actions button');
+    await page.waitForSelector('#view-gallery:not([hidden])');
+    eq(calls.filter(c => c.key.endsWith('/verify-pin')).length, 1, 'valida uma única vez');
+    await close(page);
+  });
+
   const states = [
     ['link expirado', { 'POST /access/exchange': () => fail(410, 'link_expired') }, 'O prazo desta entrega terminou', 'cliente-expirado'],
     ['link revogado', { 'POST /access/exchange': () => fail(410, 'link_revoked') }, 'Este link foi desativado', 'cliente-revogado'],
@@ -233,6 +253,40 @@ async function clientTests() {
       {id:'local-b',filmId:'film-a',kind:'original',name:'B.mp4',bytes:4,mime:'video/mp4'}
     ],
     archive: {enabled:false,size_bytes:complete?7:8,file_count:2}
+  });
+  await test('download individual sem ZIP: dois originais do mesmo filme no celular', async () => {
+    const page = await newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+    const data = localZipFixture();
+    await clientApi(page, { 'GET /session': () => ok({ status: 'active' }), 'GET /gallery': () => ok(data) });
+    await page.goto(BASE + '/delivery/');
+    await page.waitForSelector('#view-gallery:not([hidden])');
+    assert(await page.isHidden('#archive'), 'sem suporte a ZIP local');
+    eq(await page.locator('.reel').count(), 1, 'mantém o agrupamento do filme');
+    for (const selector of ['.reel-actions', '#now-actions']) {
+      const links = page.locator(selector + ' a[download]');
+      eq(await links.count(), 2, 'originais acessíveis em ' + selector);
+      for (const f of data.files) {
+        const link = page.locator(selector + ' a[download="' + f.name + '"]:visible');
+        eq(await link.getAttribute('href'), API + '/files/' + f.id + '/download', 'arquivo vinculado');
+      }
+    }
+    await noOverflow(page);
+    await close(page);
+  });
+  await test('versões em processamento não ocultam o vídeo e o original já disponíveis', async () => {
+    const page = await newPage();
+    const data = localZipFixture();
+    data.files[1].state = 'uploading';
+    data.files.push({ id: 'w1', filmId: 'film-a', kind: 'web', state: 'ready' },
+                    { id: 'w2', filmId: 'film-a', kind: 'web', state: 'uploading' });
+    await clientApi(page, { 'GET /session': () => ok({ status: 'active' }), 'GET /gallery': () => ok(data) });
+    await page.goto(BASE + '/delivery/');
+    await page.waitForSelector('#view-gallery:not([hidden])');
+    assert(await page.isEnabled('#player-start'), 'versão web pronta continua disponível');
+    eq(await page.locator('.reel-actions a').count(), 1, 'só o original disponível');
+    eq(await page.getAttribute('.reel-actions a', 'download'), 'A.mp4', 'original pronto');
+    await close(page);
   });
   await test('ZIP64 local salva todos os originais, inclusive dois do mesmo filme, sem endpoint /archive', async () => {
     const page = await newPage();
@@ -321,6 +375,48 @@ async function clientTests() {
     await close(page);
   });
 
+  await test('vencimento com confirmação de download aberta fecha o diálogo no celular', async () => {
+    const page = await newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.clock.install();
+    const data = galleryFixture();
+    data.event.expires_at = new Date(Date.now() + 60000).toISOString();
+    const calls = await clientApi(page, { 'GET /session': () => ok({}), 'GET /gallery': () => ok(data) });
+    await page.goto(BASE + '/delivery/');
+    await page.click('#now-actions a');
+    await page.waitForSelector('#confirm-dialog[open]');
+    await page.clock.fastForward(65000);
+    await page.waitForSelector('body[data-state=expired]');
+    assert(await page.isHidden('#confirm-dialog'), 'confirmação ainda aberta após vencimento');
+    assert(!calls.some(c => c.key.endsWith('/download')), 'download não iniciado');
+    await close(page);
+  });
+
+  await test('revogação confirmada pelo player encerra ZIP pausado sem salvar arquivo parcial', async () => {
+    const page = await newPage();
+    const data = localZipFixture();
+    data.files.push({ id: 'w1', filmId: 'film-a', kind: 'web', state: 'ready' });
+    await page.addInitScript(() => {
+      window.showSaveFilePicker = async () => ({ createWritable: async () => ({
+        write() {}, async close() { window.saved = true; }, async abort() { window.canceled = true; }
+      }) });
+    });
+    let revoked = false;
+    await clientApi(page, {
+      'GET /session': () => revoked ? fail(410, 'LINK_REVOKED') : ok({}),
+      'GET /gallery': () => ok(data),
+      'GET /files/local-a/download': () => fail(401, 'SESSION_INVALID'),
+      'GET /files/w1/play': () => fail(403, 'LINK_REVOKED')
+    });
+    await page.goto(BASE + '/delivery/');
+    await page.click('#local-zip-download');
+    await page.waitForSelector('#archive-action button:has-text("Continuar download"):visible');
+    revoked = true;
+    await page.click('#player-start');
+    await page.waitForSelector('body[data-state=revoked]', { timeout: 5000 });
+    assert(await page.evaluate(() => window.canceled && !window.saved), 'ZIP ficou pendente após revogação');
+    await close(page);
+  });
+
   await test('tela de carregamento acessível (aria-busy)', async () => {
     const page = await newPage();
     await page.route('**' + API + '/**', () => {}); // nunca responde
@@ -405,6 +501,92 @@ async function adminTests() {
     console.log('  – SUPABASE_UMD não informado: testes do painel com sessão real foram pulados.');
     return;
   }
+
+  // Mesmo aviso entre abas que o SDK emite ao sair. Nenhuma conta externa é usada.
+  async function signOutInAnotherTab(page) {
+    await page.evaluate(key => {
+      localStorage.removeItem(key);
+      const channel = new BroadcastChannel(key);
+      channel.postMessage({ event: 'SIGNED_OUT', session: null });
+      channel.close();
+    }, SB_KEY);
+    await page.waitForSelector('body[data-gate=blocked]', { timeout: 3000 });
+  }
+
+  await test('saída em outra aba fecha o resultado e limpa o link privado e o PIN', async () => {
+    const page = await adminPage();
+    await adminApi(page, adminDb());
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.click('#view-event button:has-text("Criar link")');
+    await page.click('#link-submit');
+    await page.waitForSelector('#link-result-dialog[open]');
+    await signOutInAnotherTab(page);
+    assert(await page.isHidden('#link-result-dialog'), 'resultado ainda visível depois de sair');
+    assert(await page.evaluate(() => !document.querySelector('#lr-url').value &&
+      !document.querySelector('#lr-pin').value && !document.querySelector('#lr-whatsapp').hasAttribute('href')), 'dados privados não limpos');
+    await close(page);
+  });
+
+  await test('saída em outra aba prevalece sobre a resposta tardia da verificação inicial', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    const release = Promise.withResolvers();
+    await adminApi(page, db, { 'GET /admin/storage': async () => { await release.promise; return ok(db.storage); } });
+    const started = page.waitForRequest(r => r.url().endsWith('/admin/storage'));
+    await page.goto(BASE + '/delivery/admin.html');
+    await started;
+    await signOutInAnotherTab(page);
+    const finished = page.waitForResponse(r => r.url().endsWith('/admin/storage'));
+    release.resolve();
+    await (await finished).finished();
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    eq(await page.getAttribute('body', 'data-gate'), 'blocked', 'painel continua bloqueado');
+    eq(db.calls.length, 1, 'não consulta entregas depois de sair');
+    await close(page);
+  });
+
+  await test('navegação rápida não mostra a entrega anterior ao receber resposta atrasada', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    const release = Promise.withResolvers();
+    let count = 0;
+    await adminApi(page, db, { 'GET /admin/events': async () => {
+      if (++count === 1) await release.promise;
+      return ok(db.events);
+    } });
+    const started = page.waitForRequest(r => r.url().endsWith('/admin/events'));
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await started;
+    await page.evaluate(() => { location.hash = '#/entregas/ev2'; });
+    await page.waitForSelector('#file-input-ev2', { state: 'attached', timeout: 4000 });
+    const finished = page.waitForResponse(r => r.url().endsWith('/admin/events'));
+    release.resolve();
+    await (await finished).finished();
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    eq(await page.textContent('#view-title'), db.events[1].client_name, 'entrega correspondente ao endereço');
+    assert(!db.calls.some(c => c.key.includes('/ev1/')), 'sem consultas da entrega anterior');
+    await close(page);
+  });
+
+  await test('link solicitado em outra entrega não aparece na entrega atual após navegação', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    const release = Promise.withResolvers();
+    await adminApi(page, db, { 'POST /admin/events/ev1/links': async () => { await release.promise; } });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.click('#view-event button:has-text("Criar link")');
+    const started = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/ev1/links'));
+    await page.click('#link-submit');
+    await started;
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { location.hash = '#/entregas/ev2'; });
+    await page.waitForSelector('#file-input-ev2', { state: 'attached' });
+    release.resolve();
+    await page.waitForSelector('#link-submit:enabled', { state: 'attached' });
+    assert(await page.isHidden('#link-result-dialog'), 'link da entrega anterior exibido na atual');
+    eq(db.calls.filter(c => c.key === 'POST /admin/events/ev1/links').length, 1, 'um link criado');
+    await close(page);
+  });
 
   await test('sem sessão Supabase: pede login pelo painel existente', async () => {
     const page = await adminPage({ session: false });
@@ -588,6 +770,169 @@ async function adminTests() {
     await close(page);
   });
 
+  await test('cancelamento sem confirmação do servidor preserva o envio para nova tentativa', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    db.putDelay = { 1: 4000 };
+    let attempts = 0;
+    await adminApi(page, db, { 'POST /admin/uploads/u1/abort': () => ++attempts < 3 ? fail(503, 'TEMPORARY') : ok({ aborted: true }) });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.setInputFiles('#file-input-ev1', file('Filme.mp4', 1));
+    await page.click('.upload .upload-actions .btn-gold');
+    await page.waitForSelector('.upload[data-state=uploading]');
+    const pending = () => page.evaluate(() => JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1') || '[]').length);
+    const discard = async selector => {
+      await page.click(selector);
+      const response = page.waitForResponse(r => r.url().endsWith('/uploads/u1/abort'));
+      await page.click('#confirm-ok');
+      await (await response).finished();
+      await page.waitForFunction(() => document.querySelector('.msg-error, #toasts > *') ||
+        !JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1') || '[]').length);
+    };
+    await discard('.upload button:has-text("Cancelar")');
+    eq(await pending(), 1, 'preserva registro após falha ao cancelar');
+    await page.reload();
+    await discard('.pending button:has-text("Descartar")');
+    eq(await pending(), 1, 'preserva registro após falha ao descartar');
+    await discard('.pending button:has-text("Descartar")');
+    await page.waitForSelector('.pending', { state: 'detached' });
+    eq(await pending(), 0, 'remove só depois de confirmar');
+    eq(attempts, 3, 'uma chamada por confirmação');
+    await close(page);
+  });
+
+  await test('descarte após perder a resposta de conclusão limpa só a pendência já pronta', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    const ready = { id: 'u1', filmId: 'f', name: 'Pronto.mp4', kind: 'original', bytes: 1024 ** 2, state: 'ready' };
+    await adminApi(page, db, {
+      'POST /admin/uploads/u1/abort': () => fail(409, 'UPLOAD_STATE'),
+      'GET /admin/uploads/u1': () => ok(ready)
+    });
+    // O servidor gravou o arquivo, mas a resposta não chegou à aba.
+    await page.route('**/admin/uploads/u1/complete', route => {
+      db.files.ev1.push(ready);
+      return route.abort('internetdisconnected');
+    });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.setInputFiles('#file-input-ev1', file(ready.name, 1));
+    const lost = page.waitForEvent('requestfailed', r => r.url().endsWith('/u1/complete'));
+    await page.click('.upload .upload-actions .btn-gold');
+    await lost;
+    page.on('dialog', d => d.accept());
+    await page.reload();
+    await page.waitForSelector('.pending');
+    await page.waitForSelector('.file-row:has-text("Pronto.mp4")');
+    const before = db.calls.length;
+    await page.click('.pending button:has-text("Descartar")');
+    await page.click('#confirm-ok');
+    await page.waitForFunction(() => document.querySelector('#toasts [role=alert]') || !document.querySelector('.pending'));
+    assert(await page.isHidden('.pending'), 'arquivo pronto ainda listado como envio interrompido');
+    eq(await page.evaluate(() => JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1')).length), 0, 'pendência local removida');
+    const calls = db.calls.slice(before).map(c => c.key).filter(k => k !== 'GET /admin/storage');
+    eq(calls.join(','), 'POST /admin/uploads/u1/abort,GET /admin/uploads/u1', 'consulta sem repetir descarte nem excluir arquivo');
+    assert(db.files.ev1.includes(ready) && await page.isVisible('.file-row:has-text("Pronto.mp4")'), 'arquivo preservado');
+    await close(page);
+  });
+
+  await test('descarte com 409 preserva a pendência sem confirmação de ready do mesmo envio', async () => {
+    const page = await adminPage();
+    await page.addInitScript(() => localStorage.setItem('stoski_delivery_uploads_v1', JSON.stringify([
+      { uploadId: 'u1', eventId: 'ev1', name: 'filme.mp4', size: 10, createdAt: Date.now() }
+    ])));
+    const db = adminDb();
+    const responses = [ok({ id: 'u1', state: 'uploading' }), fail(503, 'TEMPORARY'), ok({ id: 'u2', state: 'ready' })];
+    let attempts = 0;
+    await adminApi(page, db, {
+      'POST /admin/uploads/u1/abort': () => fail(409, ++attempts === 4 ? 'CONFLICT' : 'UPLOAD_STATE'),
+      'GET /admin/uploads/u1': () => responses.shift()
+    });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    for (let i = 1; i <= 4; i++) {
+      const response = page.waitForResponse(r => r.url().endsWith('/u1/abort'));
+      await page.click('.pending button:has-text("Descartar")');
+      await page.click('#confirm-ok');
+      await response;
+      await page.waitForFunction(() => !document.querySelector('.pending button:disabled'));
+      assert(await page.isVisible('.pending'), 'pendência deve continuar disponível');
+      eq(await page.evaluate(() => JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1')).length), 1, 'registro preservado');
+    }
+    eq(db.calls.filter(c => c.key === 'GET /admin/uploads/u1').length, 3, 'consulta apenas no conflito UPLOAD_STATE');
+    await close(page);
+  });
+
+  await test('descarte de envio interrompido distingue uma página 404 da resposta da API', async () => {
+    const page = await adminPage();
+    await page.addInitScript(() => localStorage.setItem('stoski_delivery_uploads_v1', JSON.stringify([
+      { uploadId: 'u1', eventId: 'ev1', name: 'filme.mp4', size: 10, createdAt: Date.now() }
+    ])));
+    let attempts = 0;
+    await adminApi(page, adminDb(), { 'POST /admin/uploads/u1/abort': () =>
+      ++attempts === 1 ? { status: 404, contentType: 'text/html', body: 'Indisponível' } : fail(404, 'NOT_FOUND') });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.click('.pending button:has-text("Descartar")');
+    await page.click('#confirm-ok');
+    await page.waitForFunction(() => document.querySelector('#toasts [role=alert]') || !document.querySelector('.pending'));
+    assert(await page.isVisible('.pending'), '404 sem confirmação da API apagou o registro');
+    await page.click('.pending button:has-text("Descartar")');
+    await page.click('#confirm-ok');
+    await page.waitForSelector('.pending', { state: 'detached' });
+    eq(attempts, 2, 'descarte repetido após resposta inválida');
+    await close(page);
+  });
+
+  await test('saída em outra aba interrompe o envio sem concluir ou perder a retomada', async () => {
+    const page = await adminPage();
+    const db = adminDb();
+    await adminApi(page, db);
+    const release = Promise.withResolvers();
+    const started = page.waitForRequest(r => r.method() === 'PUT' && r.url().includes('r2.cloudflarestorage.com'));
+    await page.route(/r2\.cloudflarestorage\.com/, async route => {
+      if (route.request().method() === 'PUT') {
+        await release.promise;
+      }
+      await route.fallback();
+    });
+    await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+    await page.setInputFiles('#file-input-ev1', file('Filme.mp4', 1));
+    await page.click('.upload .upload-actions .btn-gold');
+    await started;
+    await signOutInAnotherTab(page);
+    release.resolve();
+    eq(await page.getAttribute('.upload', 'data-state'), 'paused', 'envio deve pausar ao sair');
+    assert(await page.evaluate(() => JSON.parse(localStorage.getItem('stoski_delivery_uploads_v1') || '[]').length === 1), 'registro preservado');
+    assert(!db.calls.some(c => c.key.endsWith('/complete')), 'não conclui após saída');
+    await close(page);
+  });
+
+  for (const refreshed of [false, true]) {
+    await test('reserva simultânea conta o arquivo inteiro uma vez ' + (refreshed ? 'após atualizar a cota' : 'durante o progresso'), async () => {
+      const page = await adminPage();
+      const db = adminDb();
+      const mib = 1024 ** 2;
+      db.storage = { quota_bytes: 500 * GB, used_bytes: 500 * GB - 14 * mib, reserved_bytes: 0 };
+      db.putDelay = { 2: 3500, 3: 3500 };
+      await adminApi(page, db);
+      await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
+      await page.setInputFiles('#file-input-ev1', file('A.mp4', 12));
+      await page.click('.upload .upload-actions .btn-gold');
+      await page.waitForFunction(() => document.querySelector('.upload-detail')?.textContent.includes('partes 1/3'));
+      await page.click('.upload button:has-text("Pausar")');
+      if (refreshed) {
+        db.storage.reserved_bytes = 12 * mib;
+        await page.evaluate(() => { location.hash = '#/visao-geral'; });
+        await page.waitForSelector('#view-overview .stats');
+        await page.evaluate(() => { location.hash = '#/entregas/ev1'; });
+        await page.waitForSelector('.upload[data-state=paused]');
+      }
+      await page.setInputFiles('#file-input-ev1', [file('B.mp4', 2), file('C.mp4', 3)]);
+      const buttons = page.locator('.upload-config ~ .upload-actions .btn-gold');
+      assert(await buttons.nth(0).isEnabled(), '2 MiB ainda cabem na cota');
+      assert(await buttons.nth(1).isDisabled(), '3 MiB excedem a cota mesmo com uma parte enviada');
+      await close(page);
+    });
+  }
+
   await test('upload bloqueado por cota insuficiente', async () => {
     const page = await adminPage();
     const db = adminDb();
@@ -609,7 +954,7 @@ async function adminTests() {
     await adminApi(page, db);
     await page.goto(BASE + '/delivery/admin.html#/entregas/ev1');
     await page.waitForSelector('.film-list');
-    await page.click('button:has-text("Criar link")');
+    await page.click('#view-event button:has-text("Criar link")');
     assert(!await page.isVisible('#ln-label'), 'rótulo não persistido oculto');
     await page.fill('#ln-pin', '12');
     await page.click('#link-submit');
