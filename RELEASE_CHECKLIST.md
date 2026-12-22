@@ -86,7 +86,7 @@ Regra: vence o prazo escolhido → o cliente perde o acesso na hora → os arqui
 - [x] Worker: exclusão por entrega, com confirmação, reserva, novas tentativas, auditoria e varredura diária de objetos sem registro.
 - [x] Painel: cinco situações, datas, dias restantes, espaço, reativação e avisos.
 - [x] Homologação: banco e Worker publicados e ensaiados com R2 real (ver `TEST_RESULTS.md`).
-- [x] Produção: migração aplicada e Worker `7e1bfad6` publicado em 22/12/2026, com autorização do Lucas. O site entra com o merge deste PR.
+- [x] Produção: migração aplicada e Worker `7e1bfad6` publicado em 22/12/2026, com autorização do Lucas. Site publicado pelo PR #16 (`413597a`).
 - [ ] Política de Privacidade publicada em infotech-io.com.br: trocar o prazo das entregas pelo texto de `docs/politica-de-privacidade-infotech.md`.
 
 ## Revisão das migrações
@@ -111,7 +111,7 @@ from public.stoski_delivery_files f join public.stoski_delivery_events e on e.id
 ## Classificação das pendências — versão 1.0.0
 
 - **P0:** nenhuma.
-- **P1:** merge do painel de retenção (este PR).
+- **P1:** nenhuma. O PR #16 foi publicado e conferido em produção.
 - **P2, não impedem o uso:** agrupar a auditoria de reprodução; remover a regra antiga `filmes/` do R2 e o esquema vazio `stoski_video`; prazo para apagar nome e e-mail; dados da tela de login do Google; encerrar os PRs 7 e 9; textos de Serviços; ensaio do ZIP e de um envio grande com pessoa no Chrome e no Edge; agendar o backup semanal.
 
 ## Plano de rollback
