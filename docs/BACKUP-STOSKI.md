@@ -2,11 +2,13 @@
 
 **Escopo:** somente as 13 tabelas Stoski Films do projeto compartilhado InfoTech Identity (PostgreSQL 17), sem exportar tabelas dos outros sistemas. Não é um backup completo do projeto Supabase: funções, extensões, outras dependências, usuários do Auth e configurações precisam de procedimento de reconstrução separado. O R2 guarda os vídeos, que não entram no backup; Henrique deve manter os originais.
 
+> **Caminho recomendado no Windows:** o instalador de `supabase/backup/windows/`, que já agenda a cópia semanal. O roteiro abaixo, com GnuPG, continua válido como alternativa.
+
 ## Frequência e armazenamento
 
 - Uma cópia por semana e antes de mudanças em produção. Faça a primeira execução manual, sem uploads ou migrações em andamento.
 - Guarde o backup criptografado em duas mídias privadas; a chave privada de recuperação deve ter cópia separada e protegida. Não envie arquivos para o GitHub, chat, e-mail ou pastas públicas.
-- Não apague cópias automaticamente. Revise a retenção com Lucas e Henrique conforme a necessidade do negócio. A exclusão automática de nome e e-mail dos clientes permanece desativada.
+- O instalador do Windows mantém as 12 cópias mais recentes, para não guardar dados pessoais indefinidamente. Ajuste com Lucas e Henrique conforme a necessidade. A exclusão automática de nome e e-mail dos clientes permanece desativada.
 
 ## Preparação única no computador de Lucas (Windows)
 

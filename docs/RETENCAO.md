@@ -30,6 +30,17 @@ Hoje não existem miniaturas, capas ou fotografias no R2, os ZIPs são gerados d
 
 O que permanece: título, datas, nome e e-mail do cliente, totais excluídos e auditoria (90 dias). Nome e e-mail só serão apagados quando `metadata_grace_days` for definido, com autorização do Lucas.
 
+## Proposta para dados pessoais (aguarda decisão do Lucas e do Henrique)
+
+| Dado | Hoje | Proposta |
+| --- | --- | --- |
+| Nome e e-mail do cliente, título e datas | sem prazo automático | apagar 90 dias após a exclusão definitiva; cobre dúvidas do cliente e reclamações recentes |
+| Links e sessões | saem na exclusão definitiva | manter |
+| Auditoria | 90 dias | manter; na limpeza, perde o vínculo com a entrega |
+| Contas de administrador | enquanto autorizadas | revisar a cada seis meses |
+
+Se houver nota fiscal ou contrato, esses documentos ficam fora deste sistema, no prazo legal deles. O e-mail do cliente é opcional: só preencher se for usado. A rotina já existe e está testada; ligar é definir `metadata_grace_days = 90`, e atualizar a Política de Privacidade.
+
 ## Vigilância
 
 Somente leitura; o normal é nenhuma linha:
