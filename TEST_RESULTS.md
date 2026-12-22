@@ -165,6 +165,6 @@ Funções do banco e módulo do Worker com hash idêntico ao testado. Oito entre
 
 Sessão já aberta na sala privada: 200 antes do vencimento; 401 em sala, sessão, ZIP e download logo depois; 200 ao reativar.
 
-A exclusão que havia falhado foi concluída às 04:42 UTC pelo Worker final, na segunda tentativa, sem ação manual sobre os arquivos (os 50 minutos de espera foram adiantados no banco para não aguardar o próximo ciclo). Depois disso, cron devolvido ao minuto 27, invólucro removido e dados sintéticos apagados: bucket e banco de homologação vazios.
+A exclusão que havia falhado foi concluída às 04:42 UTC pelo Worker final, na segunda tentativa, sem ação manual sobre os arquivos (os 50 minutos de espera foram adiantados no banco para não aguardar o próximo ciclo). Depois disso, cron devolvido ao minuto 27, invólucro removido e bucket de homologação esvaziado. As linhas sintéticas do banco de homologação (um cliente e oito entregas) ainda aguardam confirmação para serem apagadas.
 
 Não testado com pessoa: telas novas do painel com login real de proprietário (AAL2), que dependem da publicação.
