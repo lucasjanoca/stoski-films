@@ -3,32 +3,7 @@
 let WHATSAPP_NUMBER = '5515997411289';
 let WHATSAPP_GREETING = 'Olá, Henrique! Vim pelo site da *Stoski Films* e gostaria de solicitar um orçamento. 🎬';
 
-let PROJECTS = {
-  '1': {
-    title: 'Histórias a dois',
-    category: 'Filme de casamento',
-    subtitle: 'Casamentos · Love stories',
-    image: 'assets/media/hero-casamento.webp',
-    video: '',
-    story: 'Um filme pensado para guardar a atmosfera, os detalhes e a emoção de uma celebração a dois. A narrativa transforma cada instante em uma história para reviver.'
-  },
-  '2': {
-    title: 'Presença',
-    category: 'Eventos',
-    subtitle: 'Eventos · Celebrações',
-    image: 'assets/media/evento.webp',
-    video: '',
-    story: 'Cobertura em vídeo para registrar energia, movimento e os detalhes que fazem um evento ter personalidade, com uma edição construída para manter a experiência viva.'
-  },
-  '3': {
-    title: 'Movimento',
-    category: 'Reels & comercial',
-    subtitle: 'Marcas · Conteúdo vertical',
-    image: 'assets/logo-mark.svg',
-    video: '',
-    story: 'Vídeos curtos e produções comerciais com ritmo, linguagem visual e acabamento para comunicar uma ideia com impacto.'
-  }
-};
+let PROJECTS = {};
 
 const qs = (selector, scope = document) => scope?.querySelector(selector) || null;
 const qsa = (selector, scope = document) => [...scope.querySelectorAll(selector)];

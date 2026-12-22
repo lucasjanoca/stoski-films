@@ -170,6 +170,12 @@
     const grid = q('.work-grid');
     if (!grid || !Array.isArray(portfolio.items)) return;
 
+    const filters = q('.work-filters');
+    if (filters) filters.hidden = portfolio.items.length === 0;
+    if (portfolio.items.length === 0) {
+      grid.innerHTML = '<p class="work-empty" role="status">Confira os trabalhos recentes no Instagram oficial.</p>';
+      return;
+    }
     grid.innerHTML = portfolio.items.map((item, index) => {
       const id = String(item.id || index + 1);
       const large = index === 0 ? ' work-card-large' : '';
@@ -441,7 +447,11 @@
     try {
       try {
         const cached = localStorage.getItem(CACHE_KEY);
-        if (cached) applyConfig(JSON.parse(cached));
+        if (cached) {
+          const previous = JSON.parse(cached);
+          // Não republicar projetos retirados a partir de uma configuração local desatualizada.
+          applyConfig({ ...previous, portfolio: { ...previous.portfolio, items: [] } });
+        }
       } catch (_) {}
       const controller = new AbortController();
       const request = client.from('stoski_site_config')
