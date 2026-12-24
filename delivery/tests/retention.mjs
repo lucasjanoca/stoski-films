@@ -44,7 +44,7 @@ const MEDIA = {
     const all = [].concat(keys); assert(all.length <= 1000);
     for (const [i, key] of all.entries()) { if (fail.deleteAfter !== undefined && i >= fail.deleteAfter) throw new Error('R2 delete 10001'); if (!fail.ignore?.has(key)) objects.delete(key); }
   },
-  async head(key) { return objects.has(key) ? { key } : null; },
+  async head(key) { return objects.has(key) || key.startsWith('backup/') ? { key } : null; },
   resumeMultipartUpload: (key, id) => ({ async abort() { if (!parts.delete(key + '|' + id)) throw new Error('The specified multipart upload does not exist. (10024)'); } })
 };
 /* ---------- PostgREST e S3 simulados ---------- */

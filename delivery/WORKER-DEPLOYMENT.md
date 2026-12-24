@@ -40,6 +40,13 @@ Em 20/12/2026, a chave de serviço exclusiva foi instalada, com a versão isolad
 - Produção em 22/12/2026: versão `7e1bfad6-c7c3-4715-96c4-f137f330580a`; bindings, secrets, assets, flag, observabilidade e cron conferidos iguais aos de `c31eea47`.
 - O código-fonte continua fora deste repositório público. Teste local: `WORKER=/caminho/worker.mjs R2_ACCOUNT_ID=... node delivery/tests/retention.mjs`.
 
+## Cópia semanal do banco (24/12/2026)
+
+- Muda só o `scheduled`: depois da limpeza, `backup` grava a cópia da semana em `backup/v1/` (ver `docs/BACKUP-STOSKI.md`). Rotas, contrato, bindings, secrets, cron e flag iguais.
+- Produção: versão `e5ae0b09-056d-42d5-b7fd-9127e84fa0bb`, SHA-256 do módulo `96dc1c1bf8734328462c5b7ed30f22fab2b7d3185de05bb2519e8c97df2104c4`. Para voltar atrás: `7e1bfad6-c7c3-4715-96c4-f137f330580a`.
+- Homologação usa quatro módulos (`preview.mjs` é o principal); o backend está em `stage-backend.mjs`. Enviar os quatro juntos.
+- Teste local: `WORKER=/caminho/worker.mjs R2_ACCOUNT_ID=... node delivery/tests/backup-nuvem.mjs`.
+
 ## Referências
 
 - https://developers.cloudflare.com/workers/configuration/compatibility-flags/

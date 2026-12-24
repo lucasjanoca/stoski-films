@@ -12,9 +12,10 @@ Atualizado em 24/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] HTTPS obrigatório e TLS mínimo 1.2 na Cloudflare.
 - [x] HSTS: conferência final em 24/12/2026. Política específica da Stoski Films de 365 dias, regra ativa e restrita ao hostname; zona com 30 dias, sem subdomínios nem preload. Redirecionamento HTTP e cabeçalho HTTPS confirmados no site e painel. Mantida deliberadamente, sem alteração em produção (`SECURITY.md`, `TEST_RESULTS.md`).
 - [x] Cloudflare relida pela API em 24/12/2026, sem divergência: zona, regra de cabeçalhos, Worker `7e1bfad6` (bindings, flag e cron), bucket privado, CORS e 3 objetos com 26.857.880 bytes, iguais ao banco. A pasta `filmes/` do R2 está vazia.
+- [x] Cópia semanal automática do banco no R2, publicada em 24/12/2026 (`docs/BACKUP-STOSKI.md`).
 - [x] HSTS: verificação automática semanal (`.github/workflows/hsts.yml`) e `_headers` alinhado à política, sem `includeSubDomains`.
 
-Adiado por decisão do Lucas: backup (kit pronto, **não instalado**), contrato e revisão jurídica.
+Com o Lucas: contrato e revisão jurídica. O kit de backup no Windows ficou opcional.
 
 Depende do Henrique: teste acompanhado e aceite, celular físico, janela "Salvar como" do ZIP, imagens autorizadas e textos de Serviços.
 
