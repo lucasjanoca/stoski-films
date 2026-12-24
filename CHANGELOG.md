@@ -3,6 +3,7 @@
 ## Depois da 1.0.1 — 24/12/2026
 
 - Serviços: a numeração segue a ordem exibida em cada categoria. Antes saía 03, 05, 04, 06.
+- Cópia semanal automática do banco no R2, com as 12 últimas guardadas e restauração testada. Worker `e5ae0b09`.
 - HSTS conferido e com verificação semanal; regra antiga `filmes-90-dias` removida do R2.
 
 ## 1.0.1 — 22/12/2026

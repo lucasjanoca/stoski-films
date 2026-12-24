@@ -27,7 +27,7 @@ O código do Worker fica fora deste repositório, que é público. DNS e HTTPS s
 
 ## Manutenção
 
-- Semanal, quando o backup for instalado: cópia do banco. Mensal: conferir a consulta de vigilância de `docs/RETENCAO.md`, os erros do Worker na Cloudflare e o uso do R2.
+- Semanal e automática: cópia do banco no R2. Mensal: conferir se há cópia recente em `backup/v1/`, conferir a consulta de vigilância de `docs/RETENCAO.md`, os erros do Worker na Cloudflare e o uso do R2.
 - Alteração no site: branch, PR com verificação verde e merge. Ao mudar um arquivo de `delivery/`, trocar o `?v=` de quem o carrega.
 - Alteração no banco ou no Worker: homologação primeiro, depois banco → Worker → site.
 

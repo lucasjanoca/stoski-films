@@ -6,21 +6,29 @@
 
 ## O que cada cópia cobre
 
-Situação em 24/12/2026: **nenhum backup automático está instalado.** O kit foi testado em máquina descartável, não no computador do Lucas.
+**Desde 24/12/2026 há uma cópia automática semanal na nuvem.** O Worker lê o banco e grava `backup/v1/stoski-<segunda-feira>.json.gz` no bucket privado do R2. O nome é sempre a segunda-feira da semana (UTC).
+
+- Roda junto da rotina do minuto 17. Se a cópia da semana ainda não existe, cria; se falhar, tenta na hora seguinte e o cron aparece com erro.
+- Guarda as 12 mais recentes. Os arquivos não têm rota no site: só quem entra na conta da Cloudflare consegue baixar.
+- Contém nomes e e-mails de clientes. Um dado apagado do sistema continua nas cópias por até cerca de 12 semanas.
+- Fica na mesma conta dos vídeos: não protege contra a perda da conta da Cloudflare. O kit do Windows, abaixo, é opcional e cobre esse caso.
+- Não inclui sessões, contadores de tentativas, vídeos, imagens do portfólio, usuários do Auth nem `private.stoski_security` (uma linha: MFA obrigatório ligado).
+
+**Restaurar:** baixar o arquivo em Cloudflare > R2 > `stoski-films-privado` > `backup/v1/` e executar `node supabase/backup/restaurar-nuvem.mjs copia.json.gz > restaurar.sql`. O SQL só insere o que falta. Testar em banco isolado; em produção, só com autorização, e conferir antes quais entregas já tinham sido excluídas.
 
 | Item | Onde está a cópia | Se for perdido | Falta |
 | --- | --- | --- | --- |
-| Banco (13 tabelas da Stoski) | kit semanal, depois de instalado | restaurar em banco isolado e inserir em produção só o que falta | instalar o kit |
+| Banco (10 tabelas com dados) | cópia semanal automática no R2 | `restaurar-nuvem.mjs`, conforme acima | nada |
 | Vídeos das entregas | nenhuma, de propósito | sem recuperação pelo sistema; reenviar o original | Henrique confirmar que guarda os originais |
 | Imagens do portfólio (`stoski-media`) | nenhuma | reenviar pelo painel | guardar os originais em uma pasta |
 | Código do site | GitHub e uma cópia dentro do kit | publicar de novo pela `main` | nada |
-| Código do Worker | versão `7e1bfad6` extraída em 24/12/2026, na pasta `worker/` do kit entregue ao Lucas (fora do repositório); no Google Drive há só a antiga `c31eea47` | publicar pelo roteiro `delivery/WORKER-DEPLOYMENT.md` | guardar o kit também em outra mídia |
+| Código do Worker | versão `e5ae0b09` no kit entregue ao Lucas em 24/12/2026, pasta `worker/` (fora do repositório); no Google Drive há só a antiga `c31eea47` | publicar pelo roteiro `delivery/WORKER-DEPLOYMENT.md` | guardar o kit também em outra mídia |
 | Configurações da Cloudflare e do Supabase | documentadas em `SECURITY.md` e no `wrangler.production.jsonc`; parte no kit, com o token | refazer à mão | nada automático |
 | Segredos do Worker | nenhuma | gerar novos; trocar `PIN_PEPPER` invalida todos os PINs | nunca copiar para o repositório |
 
 **Ordem de recuperação:** banco, Worker e segredos, site e, por último, reenvio dos vídeos. Antes de restaurar, conferir quais entregas já tinham sido excluídas, para não trazer de volta dados apagados.
 
-**O backup só conta como implantado quando** a primeira cópia terminar com sucesso no computador do Lucas, uma restauração de teste for aprovada, a senha estiver no gerenciador de senhas e houver uma segunda cópia em outra mídia. Repetir a restauração de teste a cada três meses.
+Repetir uma restauração de teste em banco isolado a cada três meses.
 
 ## Frequência e armazenamento
 
