@@ -1,6 +1,6 @@
 # Stoski Films — checklist de liberação
 
-Atualizado em 22/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
+Atualizado em 24/12/2026. Publicar na `main` = publicar em produção (GitHub Pages).
 
 ## Encerramento da 1.0.1 — 22/12/2026
 
@@ -10,7 +10,7 @@ Atualizado em 22/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Retenção de dados pessoais aprovada com condições, sem ativação (`docs/RETENCAO.md`).
 - [x] Release v1.0.1 com título e notas; tag no commit homologado.
 - [x] HTTPS obrigatório e TLS mínimo 1.2 na Cloudflare.
-- [ ] HSTS: ativo e sem subdomínios, mas as páginas enviam 1 ano em vez do 1 mês configurado. Manter ou ajustar a regra de cabeçalhos (`SECURITY.md`).
+- [x] HSTS: conferência final em 24/12/2026. Política específica da Stoski Films de 365 dias, regra ativa e restrita ao hostname; zona com 30 dias, sem subdomínios nem preload. Redirecionamento HTTP e cabeçalho HTTPS confirmados no site e painel. Mantida deliberadamente, sem alteração em produção (`SECURITY.md`, `TEST_RESULTS.md`).
 
 Adiado por decisão do Lucas: backup (kit pronto, **não instalado**), contrato e revisão jurídica.
 
