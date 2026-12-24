@@ -1238,6 +1238,17 @@ async function publicTests() {
     eq(labels.length,1,'somente serviço atual');
     await close(page);
   });
+  await test('serviços: numeração segue a ordem exibida por categoria', async () => {
+    const page = await newPage();
+    await page.context().route(/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, r => r.fulfill({status:200,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:fs.readFileSync(SUPABASE_UMD)}));
+    const items=[['A1','A'],['B1','B'],['A2','A'],['B2','B']].map(([title,category])=>({title,category,description:'Descrição'}));
+    await page.context().route(/supabase\.co\/rest\/v1\/stoski_site_config/,r => r.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({data:{services:{categories:['A','B'],items}}})}));
+    await page.goto(BASE+'/servicos.html');
+    await page.waitForFunction(()=>window.STOSKI_CMS_LOADING===false);
+    const rows=await page.locator('.services-list .service-row').evaluateAll(els=>els.map(e=>e.querySelector('span').textContent+e.querySelector('h3').textContent));
+    eq(rows.join(' '),'01A1 02A2 03B1 04B2','ordem e números');
+    await close(page);
+  });
   await test('portfólio: conteúdo retirado não reaparece do cache nem do HTML; novos projetos são carregados', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'portfolio.html'), 'utf8');
     assert(!html.includes('class="work-card'), 'HTML estático sem projetos fictícios');

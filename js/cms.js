@@ -208,6 +208,7 @@
     (Array.isArray(services.categories) ? services.categories : []).forEach(addCategory);
     (Array.isArray(packages) ? packages : []).forEach(item => addCategory(item?.name));
     items.forEach(item => addCategory(item.category || 'Outros serviços'));
+    let position = 0; // numera na ordem exibida, não na ordem do cadastro
     list.innerHTML = categories.map(category => {
       const href = 'contato.html?evento=' + encodeURIComponent(category) + '#orcamento';
       const categoryItems = items.filter(item => String(item.category || 'Outros serviços').trim() === category);
@@ -216,7 +217,7 @@
       const rows = categoryItems.map(item => {
         const title = String(item.title).trim();
         return '<a class="service-row service-row-link reveal visible" href="' + escapeHtml(href) +
-          '" data-category="' + escapeHtml(category) + '"><span>' + String(items.indexOf(item) + 1).padStart(2, '0') +
+          '" data-category="' + escapeHtml(category) + '"><span>' + String(++position).padStart(2, '0') +
           '</span><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(item.description) + '</p></a>';
       }).join('');
       const empty = '<a class="service-category-empty" href="' + escapeHtml(href) +
