@@ -279,3 +279,16 @@ Somente leitura; nenhuma alteração na Cloudflare, Worker, banco, R2 ou código
 | Subdomínios e preload | Ausentes do cabeçalho efetivo |
 
 Decisão: manter HSTS por 365 dias para a Stoski Films, sem ampliar a política geral de 30 dias. Pendência encerrada; manter HTTPS operacional no hostname.
+
+### Conferência independente — 24/12/2026, à tarde
+
+GETs públicos sem login, pelo navegador. A configuração da Cloudflare não foi relida nesta conferência; vale a leitura da API registrada acima.
+
+| Verificação | Resultado |
+| --- | --- |
+| HSTS em `/`, `/admin.html`, `/portfolio.html`, `/delivery/index.html`, `/delivery/admin.html`, CSS, JS e página 404 | `max-age=31536000`, valor único |
+| HSTS na API (`/api/delivery/v1/session` e `/admin/events`, 401 sem sessão) | `max-age=31536000`, valor único |
+| Demais cabeçalhos, nas mesmas rotas | `nosniff`, `SAMEORIGIN`, `strict-origin-when-cross-origin` e `permissions-policy` presentes |
+| `/SECURITY.md` no site | 404: documentos internos não são publicados |
+| Arquivos publicados comparados com a `main` (`911b4c7`) | 8 de 8 com hash idêntico (amostra) |
+| `delivery/tests/hsts.mjs` | aceita a política e recusa sete variações: ausente, duplicado igual ou diferente, 1 mês, zero, com subdomínios e com preload |
