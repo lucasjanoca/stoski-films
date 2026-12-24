@@ -14,7 +14,7 @@ Situação em 24/12/2026: **nenhum backup automático está instalado.** O kit f
 | Vídeos das entregas | nenhuma, de propósito | sem recuperação pelo sistema; reenviar o original | Henrique confirmar que guarda os originais |
 | Imagens do portfólio (`stoski-media`) | nenhuma | reenviar pelo painel | guardar os originais em uma pasta |
 | Código do site | GitHub e uma cópia dentro do kit | publicar de novo pela `main` | nada |
-| Código do Worker | Google Drive do Lucas; no kit, só com token de leitura da Cloudflare ou com a pasta `worker/` | publicar pelo roteiro `delivery/WORKER-DEPLOYMENT.md` | conferir se a cópia do Drive é da versão `7e1bfad6` |
+| Código do Worker | versão `7e1bfad6` extraída em 24/12/2026, na pasta `worker/` do kit entregue ao Lucas (fora do repositório); no Google Drive há só a antiga `c31eea47` | publicar pelo roteiro `delivery/WORKER-DEPLOYMENT.md` | guardar o kit também em outra mídia |
 | Configurações da Cloudflare e do Supabase | documentadas em `SECURITY.md` e no `wrangler.production.jsonc`; parte no kit, com o token | refazer à mão | nada automático |
 | Segredos do Worker | nenhuma | gerar novos; trocar `PIN_PEPPER` invalida todos os PINs | nunca copiar para o repositório |
 

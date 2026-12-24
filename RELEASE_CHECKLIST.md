@@ -11,6 +11,7 @@ Atualizado em 24/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Release v1.0.1 com título e notas; tag no commit homologado.
 - [x] HTTPS obrigatório e TLS mínimo 1.2 na Cloudflare.
 - [x] HSTS: conferência final em 24/12/2026. Política específica da Stoski Films de 365 dias, regra ativa e restrita ao hostname; zona com 30 dias, sem subdomínios nem preload. Redirecionamento HTTP e cabeçalho HTTPS confirmados no site e painel. Mantida deliberadamente, sem alteração em produção (`SECURITY.md`, `TEST_RESULTS.md`).
+- [x] Cloudflare relida pela API em 24/12/2026, sem divergência: zona, regra de cabeçalhos, Worker `7e1bfad6` (bindings, flag e cron), bucket privado, CORS e 3 objetos com 26.857.880 bytes, iguais ao banco. A pasta `filmes/` do R2 está vazia.
 - [x] HSTS: verificação automática semanal (`.github/workflows/hsts.yml`) e `_headers` alinhado à política, sem `includeSubDomains`.
 
 Adiado por decisão do Lucas: backup (kit pronto, **não instalado**), contrato e revisão jurídica.
@@ -89,7 +90,7 @@ Precisa do Henrique ou do Lucas:
 Melhorias futuras, sem vulnerabilidade comprovada:
 
 - [ ] Cada trecho reproduzido grava uma linha de auditoria; agrupar no Worker para poupar o banco gratuito.
-- [ ] A regra de ciclo de vida `filmes/` do R2 de produção não cobre os arquivos atuais (`delivery/v1/`). A exclusão depende só do cron. Não trocar o prefixo por `delivery/v1/`: a regra conta a idade do arquivo e apagaria filmes de entregas prorrogadas. Remover a regra antiga e usar a consulta de vigilância abaixo.
+- [x] Regra antiga `filmes-90-dias` removida do R2 em 24/12/2026, com autorização do Lucas; a pasta `filmes/` estava vazia. Ficou só a regra que cancela envios incompletos após 7 dias. A exclusão dos vídeos depende do cron: usar a consulta de vigilância abaixo e nunca criar regra por idade para `delivery/v1/`, que apagaria filmes de entregas prorrogadas.
 - [x] Worker de teste `stoski-r2-test-20261218-a7f4` removido.
 - [x] PRs antigos 7 e 9 encerrados.
 
@@ -127,7 +128,7 @@ from public.stoski_delivery_files f join public.stoski_delivery_events e on e.id
 
 - **P0:** nenhuma.
 - **P1:** nenhuma. O PR #16 foi publicado e conferido em produção.
-- **P2, não impedem o uso:** agrupar a auditoria de reprodução; remover a regra antiga `filmes/` do R2 e o esquema vazio `stoski_video`; prazo para apagar nome e e-mail; dados da tela de login do Google; encerrar os PRs 7 e 9; textos de Serviços; ensaio do ZIP e de um envio grande com pessoa no Chrome e no Edge; agendar o backup semanal.
+- **P2, não impedem o uso:** agrupar a auditoria de reprodução; remover o esquema vazio `stoski_video`; prazo para apagar nome e e-mail; dados da tela de login do Google; textos de Serviços; ensaio do ZIP e de um envio grande com pessoa no Chrome e no Edge; agendar o backup semanal.
 
 ## Plano de rollback
 
