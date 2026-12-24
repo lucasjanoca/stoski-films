@@ -264,3 +264,18 @@ O seletor nativo de "Salvar como" do ZIP foi substituído por gravação em mem�
 | Release v1.0.1 | título e notas preenchidos; tag em `f17c7e8` |
 | Entregas fictícias | as três com exclusão concluída às 11:17 e 12:17; cota em 26.857.880 bytes |
 | Links ativos | nenhum; "Aniversário" preservada e revogada |
+
+## Verificação final do HSTS — 24/12/2026
+
+Somente leitura; nenhuma alteração na Cloudflare, Worker, banco, R2 ou código do site.
+
+| Verificação | Resultado |
+| --- | --- |
+| Zona Cloudflare (API) | HSTS ligado: 2.592.000 s; subdomínios e preload desligados; Always Use HTTPS ligado; TLS mínimo 1.2; SSL Full; TLS 1.3 ligado |
+| Regra de cabeçalho (API) | Ativa; condição exata do hostname da Stoski Films; `strict-transport-security: max-age=31536000` |
+| HTTP página inicial (GET) | 301 para HTTPS |
+| HTTPS página inicial (GET) | 200; `strict-transport-security: max-age=31536000` |
+| HTTPS painel (GET) | 200; `strict-transport-security: max-age=31536000` |
+| Subdomínios e preload | Ausentes do cabeçalho efetivo |
+
+Decisão: manter HSTS por 365 dias para a Stoski Films, sem ampliar a política geral de 30 dias. Pendência encerrada; manter HTTPS operacional no hostname.
