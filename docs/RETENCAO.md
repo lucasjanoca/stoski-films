@@ -81,7 +81,7 @@ Nome e e-mail: definir `metadata_grace_days = 90`; a rotina já existe e está t
 
 ## Regra antiga do R2
 
-O bucket tem a regra `filmes-90-dias`, que apaga o que estiver em `filmes/` 90 dias após o envio. Essa pasta está vazia e as entregas ficam em `delivery/v1/`, então a regra não alcança nenhum vídeo. **Nunca apontá-la para `delivery/v1/`**: ela conta a idade do arquivo, ignora a validade e apagaria antes do prazo.
+A regra `filmes-90-dias`, que apagava o que estivesse em `filmes/` 90 dias após o envio, foi removida em 24/12/2026. A pasta estava vazia e nenhum vídeo foi afetado. Resta no bucket só a regra que cancela envios incompletos após 7 dias. **Nunca criar uma regra por idade para `delivery/v1/`**: ela ignoraria a validade e apagaria antes do prazo.
 
 ## Vigilância
 
