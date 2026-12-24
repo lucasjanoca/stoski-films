@@ -4,6 +4,24 @@
 
 > **Caminho recomendado no Windows:** o instalador de `supabase/backup/windows/`, que já agenda a cópia semanal. O roteiro abaixo, com GnuPG, continua válido como alternativa.
 
+## O que cada cópia cobre
+
+Situação em 24/12/2026: **nenhum backup automático está instalado.** O kit foi testado em máquina descartável, não no computador do Lucas.
+
+| Item | Onde está a cópia | Se for perdido | Falta |
+| --- | --- | --- | --- |
+| Banco (13 tabelas da Stoski) | kit semanal, depois de instalado | restaurar em banco isolado e inserir em produção só o que falta | instalar o kit |
+| Vídeos das entregas | nenhuma, de propósito | sem recuperação pelo sistema; reenviar o original | Henrique confirmar que guarda os originais |
+| Imagens do portfólio (`stoski-media`) | nenhuma | reenviar pelo painel | guardar os originais em uma pasta |
+| Código do site | GitHub e uma cópia dentro do kit | publicar de novo pela `main` | nada |
+| Código do Worker | Google Drive do Lucas; no kit, só com token de leitura da Cloudflare ou com a pasta `worker/` | publicar pelo roteiro `delivery/WORKER-DEPLOYMENT.md` | conferir se a cópia do Drive é da versão `7e1bfad6` |
+| Configurações da Cloudflare e do Supabase | documentadas em `SECURITY.md` e no `wrangler.production.jsonc`; parte no kit, com o token | refazer à mão | nada automático |
+| Segredos do Worker | nenhuma | gerar novos; trocar `PIN_PEPPER` invalida todos os PINs | nunca copiar para o repositório |
+
+**Ordem de recuperação:** banco, Worker e segredos, site e, por último, reenvio dos vídeos. Antes de restaurar, conferir quais entregas já tinham sido excluídas, para não trazer de volta dados apagados.
+
+**O backup só conta como implantado quando** a primeira cópia terminar com sucesso no computador do Lucas, uma restauração de teste for aprovada, a senha estiver no gerenciador de senhas e houver uma segunda cópia em outra mídia. Repetir a restauração de teste a cada três meses.
+
 ## Frequência e armazenamento
 
 - Uma cópia por semana e antes de mudanças em produção. Faça a primeira execução manual, sem uploads ou migrações em andamento.

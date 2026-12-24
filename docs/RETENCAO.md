@@ -47,8 +47,9 @@ O que permanece: título, datas, nome e e-mail do cliente, totais excluídos e a
 | Nome e e-mail do cliente, título e datas | identificar a entrega e atender o cliente | **sem prazo** | ninguém | apagar 90 dias após a exclusão definitiva; cobre dúvidas e reclamações recentes |
 | Links e PIN (só o código embaralhado) | controlar o acesso | 30 dias após o vencimento do link, ou na exclusão da entrega | automático | manter |
 | Sessão do cliente | manter a sala aberta | até vencer | automático | manter |
-| Registro de atividade (ação, data e entrega, sem IP) | segurança e suporte | 90 dias | automático | **180 dias**, se a orientação jurídica confirmar a guarda de 6 meses; caso contrário, manter 90 |
-| IP | limitar tentativas | só um código embaralhado, por cerca de 1 hora | automático | manter, salvo orientação jurídica (abaixo) |
+| Registro de atividade (ação, data e entrega, sem IP) | segurança e suporte | 90 dias | automático | manter; por não ter IP, não atende à definição legal de registro de acesso, então ampliar o prazo não resolveria o Marco Civil |
+| Registros técnicos do Worker na Cloudflare (data, hora, **IP**, navegador e localização aproximada) | investigar falhas e abusos | cerca de 7 dias | Cloudflare | decidir depois da orientação jurídica: reduzir ou criar registro de acesso próprio por 6 meses |
+| IP, no banco | limitar tentativas | só um código embaralhado, por cerca de 1 hora | automático | manter, salvo orientação jurídica (abaixo) |
 | Contas do painel (nome, e-mail) | autorizar administradores | enquanto ativas | administrador | revisar a cada 6 meses e ao fim do contrato |
 | Histórico de versões do site | desfazer edições | sem prazo | ninguém | manter; não deve conter dados de clientes |
 
@@ -69,13 +70,14 @@ O papel real depende de quem decide na prática e do contrato, que ainda não ex
 
 ### Para confirmar com advogado
 
-1. Se o Marco Civil (art. 15) se aplica: ele manda o provedor de aplicações que seja pessoa jurídica, com atividade profissional e fins econômicos, guardar registros de acesso por 6 meses. Hoje o sistema guarda 90 dias de atividade, sem IP.
+1. Se o Marco Civil (art. 15) se aplica: ele manda o provedor de aplicações que seja pessoa jurídica, com atividade profissional e fins econômicos, guardar registros de acesso por 6 meses. A lei define esse registro como data e hora de uso a partir de um IP (art. 5º, VIII). O registro de atividade do sistema não tem IP; o da Cloudflare tem, mas dura cerca de 7 dias.
 2. Os papéis acima e as cláusulas do contrato.
 3. Se 90 dias para nome e e-mail bastam para eventuais reclamações.
+4. Qual mecanismo de transferência internacional usar: o banco fica em Oregon (EUA) e os vídeos na região leste da América do Norte, e os termos padrão da Cloudflare e do Supabase não citam a LGPD.
 
 ### Para aplicar quando as condições forem cumpridas
 
-Nome e e-mail: definir `metadata_grace_days = 90`; a rotina já existe e está testada. Atividade em 180 dias: pequena migração em `stoski_delivery_cleanup_metadata`. Nos dois casos, atualizar a Política de Privacidade.
+Nome e e-mail: definir `metadata_grace_days = 90`; a rotina já existe e está testada. Registro de acesso, se for exigido: tabela separada da auditoria, com data, hora e IP, acesso restrito e exclusão aos 6 meses. Nos dois casos, atualizar a Política de Privacidade.
 
 ## Regra antiga do R2
 
