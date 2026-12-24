@@ -280,3 +280,31 @@ ZIP no Chrome: SHA-256 idênticos após queda, rede desligada e sessão encerrad
 Avisos sem correção nesta versão: rótulos acessíveis que diferem do texto visível (regra `label-content-name-mismatch` do axe 4.14, gravidade baixa); no Firefox, filme curto já carregado pode tocar da memória após a revogação enquanto a página seguir aberta.
 
 Não testado: Safari real, celular físico, janela "Salvar como" do sistema.
+
+## Verificação final do HSTS — 24/12/2026
+
+Somente leitura; nenhuma alteração na Cloudflare, Worker, banco, R2 ou código do site.
+
+| Verificação | Resultado |
+| --- | --- |
+| Zona Cloudflare (API) | HSTS ligado: 2.592.000 s; subdomínios e preload desligados; Always Use HTTPS ligado; TLS mínimo 1.2; SSL Full; TLS 1.3 ligado |
+| Regra de cabeçalho (API) | Ativa; condição exata do hostname da Stoski Films; `strict-transport-security: max-age=31536000` |
+| HTTP página inicial (GET) | 301 para HTTPS |
+| HTTPS página inicial (GET) | 200; `strict-transport-security: max-age=31536000` |
+| HTTPS painel (GET) | 200; `strict-transport-security: max-age=31536000` |
+| Subdomínios e preload | Ausentes do cabeçalho efetivo |
+
+Decisão: manter HSTS por 365 dias para a Stoski Films, sem ampliar a política geral de 30 dias. Pendência encerrada; manter HTTPS operacional no hostname.
+
+### Conferência independente — 24/12/2026, à tarde
+
+GETs públicos sem login, pelo navegador. A configuração da Cloudflare não foi relida nesta conferência; vale a leitura da API registrada acima.
+
+| Verificação | Resultado |
+| --- | --- |
+| HSTS em `/`, `/admin.html`, `/portfolio.html`, `/delivery/index.html`, `/delivery/admin.html`, CSS, JS e página 404 | `max-age=31536000`, valor único |
+| HSTS na API (`/api/delivery/v1/session` e `/admin/events`, 401 sem sessão) | `max-age=31536000`, valor único |
+| Demais cabeçalhos, nas mesmas rotas | `nosniff`, `SAMEORIGIN`, `strict-origin-when-cross-origin` e `permissions-policy` presentes |
+| `/SECURITY.md` no site | 404: documentos internos não são publicados |
+| Arquivos publicados comparados com a `main` (`911b4c7`) | 8 de 8 com hash idêntico (amostra) |
+| `delivery/tests/hsts.mjs` | aceita a política e recusa sete variações: ausente, duplicado igual ou diferente, 1 mês, zero, com subdomínios e com preload |

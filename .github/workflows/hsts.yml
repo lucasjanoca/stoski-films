@@ -1,0 +1,21 @@
+name: HSTS em produção
+
+# Só leitura: GETs públicos em produção. Separado do quality check para que uma
+# instabilidade do site não bloqueie PRs sem relação com cabeçalhos.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 11 * * 1"
+  pull_request:
+    paths: ["_headers", "delivery/tests/hsts.mjs", ".github/workflows/hsts.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  hsts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node delivery/tests/hsts.mjs --producao
