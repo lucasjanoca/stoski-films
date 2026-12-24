@@ -11,6 +11,7 @@ Atualizado em 24/12/2026. Publicar na `main` = publicar em produção (GitHub Pa
 - [x] Release v1.0.1 com título e notas; tag no commit homologado.
 - [x] HTTPS obrigatório e TLS mínimo 1.2 na Cloudflare.
 - [x] HSTS: conferência final em 24/12/2026. Política específica da Stoski Films de 365 dias, regra ativa e restrita ao hostname; zona com 30 dias, sem subdomínios nem preload. Redirecionamento HTTP e cabeçalho HTTPS confirmados no site e painel. Mantida deliberadamente, sem alteração em produção (`SECURITY.md`, `TEST_RESULTS.md`).
+- [x] HSTS: verificação automática semanal (`.github/workflows/hsts.yml`) e `_headers` alinhado à política, sem `includeSubDomains`.
 
 Adiado por decisão do Lucas: backup (kit pronto, **não instalado**), contrato e revisão jurídica.
 

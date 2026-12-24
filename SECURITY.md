@@ -38,6 +38,8 @@ Aplicado pelo Lucas no painel da Cloudflare e conferido pela API da Cloudflare e
 
 **Política efetiva da Stoski Films: 1 ano (31.536.000 s).** A verificação final de 24/12/2026 confirmou por leitura da API da Cloudflare a regra ativa **"Set baseline security headers for the Stoski Films host"**, em Rules > Transform Rules > Modify Response Header. A condição é `http.host eq "stoski-films.infotech-io.com.br"`; a operação `set` define `strict-transport-security: max-age=31536000`, sem `includeSubDomains` nem `preload`. A regra específica prevalece intencionalmente sobre o prazo geral de 1 mês. A API do Worker já havia sido verificada com o mesmo prazo em 22/12. O teste HTTP de 24/12 confirmou redirecionamento 301 para HTTPS e respostas 200 na página inicial e no painel, ambas com o cabeçalho esperado. **Decisão de encerramento: manter a proteção de 1 ano específica da Stoski Films e os 30 dias da zona.** Não alterar as configurações globais, não habilitar subdomínios nem preload e manter HTTPS funcional neste hostname. A diferença entre os prazos é deliberada, não uma falha pendente. Nenhuma configuração em produção foi modificada nesta verificação.
 
+**Regressão:** `node delivery/tests/hsts.mjs --producao` confere site, painel, sala, 404 e API: um único cabeçalho HSTS, com o valor exato, e o 301 de `http://`. Roda toda segunda-feira e sob demanda pelo workflow `HSTS em produção`. Se falhar, conferir primeiro a regra de cabeçalhos na Cloudflare. O `_headers`, sem efeito no GitHub Pages, deixou de trazer `includeSubDomains`, que contrariava esta política.
+
 SSL/TLS `Full`, TLS 1.3 e Automatic HTTPS Rewrites já estavam ligados e não mudam.
 
 **Onde alterar:** SSL/TLS > Edge Certificates, uma opção por vez, abrindo o site e o painel depois de cada uma.
