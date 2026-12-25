@@ -36,7 +36,7 @@ Nenhum arquivo existente fora de `delivery/` foi modificado.
 1. O link enviado ao cliente é `https://<domínio>/delivery/#t=<token>` (também aceita `?t=`). **O token fica no fragmento (`#`)** para não ir a logs, `Referer` nem cache.
 2. O script lê o token, **remove-o da URL** (`history.replaceState`) antes de qualquer requisição e valida o formato `^[A-Za-z0-9_-]{16,256}$`. Formato inválido → tela "link não reconhecido", sem chamar a API.
 3. `POST /access/exchange` `{ "token": "..." }` → o backend emite **cookie de sessão** e responde `{ data: { status: "active" | "pin_required" } }`.
-4. Se `pin_required` → tela de PIN → `POST /access/verify-pin` `{ "pin": "1234" }`.
+4. Se `pin_required` → tela de PIN → `POST /access/verify-pin` `{ "pin": "<PIN digitado pelo cliente>" }`.
 5. `GET /session` → `{ data: { status: "active" | "pin_required", expires_at? } }`. Sem token na URL, é a primeira chamada (sessão já existente).
 6. `GET /gallery` → dados da sala.
 
